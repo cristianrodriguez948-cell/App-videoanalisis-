@@ -13,7 +13,7 @@ export function Inicio() {
     { texto: 'Equipos', valor: r?.equipos, icono: Shield, a: '/equipos' },
     { texto: 'Jugadores', valor: r?.jugadores, icono: Users, a: '/jugadores' },
     { texto: 'Técnicos', valor: r?.tecnicos, icono: UserRound, a: '/tecnicos' },
-    { texto: 'Partidos', valor: r?.partidos, icono: ClipboardList, a: '/' },
+    { texto: 'Partidos', valor: r?.partidos, icono: ClipboardList, a: '/partidos' },
   ]
 
   const pasos = [
@@ -61,7 +61,8 @@ export function Inicio() {
           ))}
         </ol>
         <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-          El registro de partidos y las estadísticas llegan en las próximas etapas.
+          Después: entrá a <b>Partidos</b> para cargar alineaciones y eventos, y mirá los números en <b>Estadísticas</b> o en cada
+          equipo y campeonato.
         </p>
       </Tarjeta>
     </>

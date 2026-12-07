@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { iniciarAlmacen, persistenciaEnMemoria } from '../db/almacen'
+import { FILTRO_VACIO, estadisticasCampeonato, estadisticasEquipo } from './estadisticas'
+import * as pa from './partidos'
+import * as repo from './repo'
+
+beforeEach(async () => {
+  await iniciarAlmacen(persistenciaEnMemoria({ origenes: [{ id: 'o1', nombre: 'Contraataque', es_sistema: true, activo: true, orden: 1 }] }))
+})
+
+async function base() {
+  const t = await repo.crearTemporada({ nombre: '2026', anio: 2026 })
+  const nac = await repo.crearEquipo({ nombre: 'Nacional' })
+  const pen = await repo.crearEquipo({ nombre: 'Peñarol' })
+  const def = await repo.crearEquipo({ nombre: 'Defensor' })
+  const c = await repo.crearCampeonato({ temporada_id: t, nombre: 'Clausura', tipo: 'liga', equipo_ids: [nac, pen, def] })
+  const t1 = await repo.crearTecnico({ nombre: 'Uno', apellido: 'Primero' })
+  const t2 = await repo.crearTecnico({ nombre: 'Dos', apellido: 'Segundo' })
+  await repo.asignarTecnico({ tecnico_id: t1, equipo_id: nac, temporada_id: t, fecha_hasta: '2026-08-31' })
+  await repo.asignarTecnico({ tecnico_id: t2, equipo_id: nac, temporada_id: t, fecha_desde: '2026-09-01' })
+  await repo.agregarAPlantilla(nac, t, { nombre: 'Luis', apellido: 'Suárez' }, { numero: 9 })
+  await repo.agregarAPlantilla(pen, t, { nombre: 'Juan', apellido: 'Pérez' }, { numero: 2 })
+  const suarez = (await repo.listarPlantilla(nac, t))[0].jugador_id
+  const perez = (await repo.listarPlantilla(pen, t))[0].jugador_id
+  return { t, nac, pen, def, c, t1, t2, suarez, perez }
+}
+
+describe('partidos', () => {
+  it('sugiere el técnico según la fecha', async () => {
+    const b = await base()
+    expect(pa.tecnicoSugerido(b.nac, b.c, '2026-08-10')).toBe(b.t1)
+    expect(pa.tecnicoSugerido(b.nac, b.c, '2026-09-10')).toBe(b.t2)
+    expect(pa.tecnicoSugerido(b.pen, b.c, '2026-09-10')).toBeNull()
+  })
+
+  it('valida los datos básicos', async () => {
+    const b = await base()
+    await expect(pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.nac })).rejects.toThrow(/mismo/)
+    await expect(
+      pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen, goles_local: 1 }),
+    ).rejects.toThrow(/dos equipos/)
+  })
+
+  it('registra eventos, controla el resultado y permite deshacer', async () => {
+    const b = await base()
+    const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen, goles_local: 2, goles_visitante: 0 })
+    const gol = {
+      tipo: 'remate' as const, equipo_id: b.nac, minuto: 10, tiempo: '1T' as const, jugador_id: b.suarez,
+      resultado: 'gol' as const, ubicacion: { x: 90, y: 50 }, recuperacion: null, inicio: null, origen_id: 'o1', asistencia_id: null,
+    }
+    await pa.agregarEvento(id, gol)
+    let p = (await pa.obtenerPartido(id))!
+    expect(pa.avisoConsistencia(p)).toMatch(/2-0.*1-0/)
+    // Gol en contra de Pérez: cuenta para Nacional
+    await pa.agregarEvento(id, { tipo: 'gol_en_contra', equipo_id: b.nac, minuto: 5, tiempo: '2T', jugador_id: b.perez, origen_id: null })
+    p = (await pa.obtenerPartido(id))!
+    expect(pa.avisoConsistencia(p)).toBeNull()
+    expect(p.eventos.map((e) => e.tipo)).toEqual(['remate', 'gol_en_contra'])
+    await pa.deshacer(id)
+    expect((await pa.obtenerPartido(id))!.eventos).toHaveLength(1)
+    // Pérez participó: no se puede borrar el jugador si queda en un partido
+    await expect(repo.eliminarJugador(b.suarez)).rejects.toThrow()
+  })
+
+  it('guarda alineaciones sin jugadores repetidos', async () => {
+    const b = await base()
+    const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen })
+    await expect(pa.guardarAlineacion(id, b.nac, { sistema: '4-4-2', titulares: [b.suarez, b.suarez], suplentes: [] })).rejects.toThrow(/repetido/)
+    await pa.guardarAlineacion(id, b.nac, { sistema: '4-3-3', titulares: [b.suarez], suplentes: [b.suarez] })
+    const al = (await pa.obtenerPartido(id))!.alineaciones[b.nac]
+    expect(al.titulares).toHaveLength(11)
+    expect(al.suplentes).toEqual([])
+  })
+})
+
+describe('estadísticas', () => {
+  it('arma la tabla de posiciones y filtra las del equipo', async () => {
+    const b = await base()
+    await pa.crearPartido({ campeonato_id: b.c, fecha: '2026-08-10', equipo_local_id: b.nac, equipo_visitante_id: b.pen, goles_local: 2, goles_visitante: 1, tecnico_local_id: b.t1 })
+    await pa.crearPartido({ campeonato_id: b.c, fecha: '2026-09-10', equipo_local_id: b.def, equipo_visitante_id: b.nac, goles_local: 0, goles_visitante: 0, tecnico_visitante_id: b.t2 })
+    await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.pen, equipo_visitante_id: b.def })
+
+    const c = await estadisticasCampeonato(b.c)
+    expect(c.posiciones.map((f) => [f.nombre, f.pts])).toEqual([['Nacional', 4], ['Defensor', 1], ['Peñarol', 0]])
+    expect(c.jugados).toBe(2)
+
+    const todo = await estadisticasEquipo(b.nac, FILTRO_VACIO)
+    expect(todo.totales).toMatchObject({ pj: 2, g: 1, e: 1, gf: 2, gc: 1, pts: 4, rendimiento: 67 })
+    const visitante = await estadisticasEquipo(b.nac, { ...FILTRO_VACIO, condicion: 'visitante' })
+    expect(visitante.totales).toMatchObject({ pj: 1, e: 1 })
+    const conT1 = await estadisticasEquipo(b.nac, { ...FILTRO_VACIO, tecnico_id: b.t1 })
+    expect(conT1.totales).toMatchObject({ pj: 1, g: 1 })
+  })
+})

@@ -75,7 +75,10 @@ export function Campeonatos() {
             {datos.map((c) => (
               <tr key={c.id} className={c.archivado ? 'opacity-55' : ''}>
                 <Celda className="font-medium text-slate-900">
-                  {c.nombre} {c.archivado && <Etiqueta>Archivado</Etiqueta>}
+                  <Link to={`/campeonatos/${c.id}`} className="hover:text-cancha-700 hover:underline">
+                    {c.nombre}
+                  </Link>{' '}
+                  {c.archivado && <Etiqueta>Archivado</Etiqueta>}
                 </Celda>
                 <Celda>{c.temporada_nombre}</Celda>
                 <Celda>

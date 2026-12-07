@@ -4,13 +4,17 @@ import { Layout } from './components/Layout'
 import { iniciarAlmacen, persistenciaClaude, persistenciaLocal } from './db/almacen'
 import { invalidarDatos } from './lib/datos'
 import { esperarClaude, usarCapacidad } from './lib/claude'
+import { CampeonatoDetalle } from './pages/CampeonatoDetalle'
 import { Campeonatos } from './pages/Campeonatos'
 import { Configuracion } from './pages/Configuracion'
 import { EquipoDetalle } from './pages/EquipoDetalle'
 import { Equipos } from './pages/Equipos'
+import { Estadisticas } from './pages/Estadisticas'
 import { Inicio } from './pages/Inicio'
 import { JugadorDetalle } from './pages/JugadorDetalle'
 import { Jugadores } from './pages/Jugadores'
+import { PartidoDetalle } from './pages/PartidoDetalle'
+import { Partidos } from './pages/Partidos'
 import { Tecnicos } from './pages/Tecnicos'
 import { Temporadas } from './pages/Temporadas'
 
@@ -22,6 +26,10 @@ const router = createMemoryRouter([
       { index: true, element: <Inicio /> },
       { path: 'temporadas', element: <Temporadas /> },
       { path: 'campeonatos', element: <Campeonatos /> },
+      { path: 'campeonatos/:id', element: <CampeonatoDetalle /> },
+      { path: 'partidos', element: <Partidos /> },
+      { path: 'partidos/:id', element: <PartidoDetalle /> },
+      { path: 'estadisticas', element: <Estadisticas /> },
       { path: 'equipos', element: <Equipos /> },
       { path: 'equipos/:id', element: <EquipoDetalle /> },
       { path: 'jugadores', element: <Jugadores /> },

@@ -24,8 +24,8 @@ const GRUPOS: { titulo?: string; items: ItemMenu[] }[] = [
   {
     titulo: 'Análisis',
     items: [
-      { a: '/partidos', texto: 'Partidos', icono: ClipboardList, proximamente: true },
-      { a: '/estadisticas', texto: 'Estadísticas', icono: BarChart3, proximamente: true },
+      { a: '/partidos', texto: 'Partidos', icono: ClipboardList },
+      { a: '/estadisticas', texto: 'Estadísticas', icono: BarChart3 },
     ],
   },
   {

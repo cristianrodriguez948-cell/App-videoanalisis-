@@ -377,3 +377,65 @@ export function Buscador({ valor, onCambio, placeholder }: { valor: string; onCa
     />
   )
 }
+
+// ---------- Pestañas y opciones ----------
+
+export function Pestanas<T extends string>({
+  valor,
+  onCambio,
+  opciones,
+}: {
+  valor: T
+  onCambio: (v: T) => void
+  opciones: { valor: T; texto: ReactNode }[]
+}) {
+  return (
+    <div className="mb-5 flex gap-1 border-b border-slate-200">
+      {opciones.map((o) => (
+        <button
+          key={o.valor}
+          type="button"
+          onClick={() => onCambio(o.valor)}
+          className={cx(
+            '-mb-px border-b-2 px-3.5 py-2 text-sm font-medium transition-colors',
+            valor === o.valor ? 'border-cancha-600 text-cancha-700' : 'border-transparent text-slate-500 hover:text-slate-800',
+          )}
+        >
+          {o.texto}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Grupo de botones para elegir una opción (más cómodo que una lista en la tablet). */
+export function Opciones<T extends string>({
+  valor,
+  onCambio,
+  opciones,
+  chico,
+}: {
+  valor: T
+  onCambio: (v: T) => void
+  opciones: { valor: T; texto: ReactNode }[]
+  chico?: boolean
+}) {
+  return (
+    <div className="inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
+      {opciones.map((o) => (
+        <button
+          key={o.valor}
+          type="button"
+          onClick={() => onCambio(o.valor)}
+          className={cx(
+            'rounded-md font-medium transition-colors',
+            chico ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm',
+            valor === o.valor ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800',
+          )}
+        >
+          {o.texto}
+        </button>
+      ))}
+    </div>
+  )
+}

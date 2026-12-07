@@ -1,6 +1,7 @@
 import { almacen, nuevoId, type Cambio, type Fila } from '../db/almacen'
 import { normalizar } from '../lib/futbol'
 import { ErrorUsuario, opcional, requerido } from './errores'
+import { jugadoresEnPartido, type PartidoR } from './partidos'
 import type {
   AsignacionTecnico,
   Campeonato,
@@ -64,17 +65,6 @@ interface AsignacionR {
   fecha_desde: string | null
   fecha_hasta: string | null
 }
-/** La Etapa 2 completa el partido; acá solo se usan sus referencias. */
-interface PartidoR {
-  id: Id
-  campeonato_id: Id
-  equipo_local_id: Id
-  equipo_visitante_id: Id
-  tecnico_local_id?: Id | null
-  tecnico_visitante_id?: Id | null
-  jugador_ids?: Id[]
-}
-
 // ============ utilidades ============
 
 const a = () => almacen()
@@ -488,7 +478,7 @@ export async function archivarJugador(id: Id, archivado: boolean): Promise<void>
 
 /** Elimina el jugador y lo quita de las plantillas. Si participó en partidos, no se puede. */
 export async function eliminarJugador(id: Id): Promise<void> {
-  if (partidos().some((p) => p.jugador_ids?.includes(id))) throw new ErrorUsuario(SIN_BORRAR)
+  if (partidos().some((p) => jugadoresEnPartido(p).includes(id))) throw new ErrorUsuario(SIN_BORRAR)
   await aplicar([
     ...plantillas()
       .filter((p) => p.items.some((it) => it.jugador_id === id))

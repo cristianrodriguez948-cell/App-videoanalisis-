@@ -16,12 +16,14 @@ import {
   MensajeError,
   Modal,
   ModalFormulario,
+  Pestanas,
   Selector,
   Tabla,
   Tarjeta,
   TituloSeccion,
   Vacio,
 } from '../components/ui'
+import { EstadisticasEquipo } from '../components/EstadisticasEquipo'
 import * as repo from '../data/repo'
 import type { AsignacionTecnico, Equipo, Id, ItemPlantilla, Temporada } from '../data/tipos'
 import { leerListaJugadores } from '../lib/cargaRapida'
@@ -37,6 +39,7 @@ export function EquipoDetalle() {
   const [temporadaId, setTemporadaId] = useState<Id>('')
   const [editando, setEditando] = useState(false)
   const [borrando, setBorrando] = useState(false)
+  const [vista, setVista] = useState<'estadisticas' | 'plantilla'>('estadisticas')
   const borrar = useAccion()
   const archivar = useAccion()
 
@@ -79,7 +82,18 @@ export function EquipoDetalle() {
         }
       />
 
-      {!temporadas?.length ? (
+      <Pestanas
+        valor={vista}
+        onCambio={setVista}
+        opciones={[
+          { valor: 'estadisticas', texto: 'Estadísticas' },
+          { valor: 'plantilla', texto: 'Plantilla y técnicos' },
+        ]}
+      />
+
+      {vista === 'estadisticas' ? (
+        <EstadisticasEquipo equipoId={equipo.id} />
+      ) : !temporadas?.length ? (
         <Tarjeta>
           <Vacio
             titulo="Primero creá una temporada"
@@ -728,7 +742,9 @@ function CampeonatosEquipo({ equipoId }: { equipoId: Id }) {
         <ul className="divide-y divide-slate-100">
           {datos.map((c) => (
             <li key={c.id} className="flex items-center justify-between px-5 py-2.5 text-sm">
-              <span className="font-medium text-slate-800">{c.nombre}</span>
+              <Link to={`/campeonatos/${c.id}`} className="font-medium text-slate-800 hover:underline">
+                {c.nombre}
+              </Link>
               <span className="text-xs text-slate-500">
                 {c.temporada_nombre} · {nombreTipoCampeonato(c.tipo)}
               </span>
