@@ -1,0 +1,29 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --color-cancha-50: #eef7f1;
+  --color-cancha-100: #d6ede0;
+  --color-cancha-200: #a9d8bd;
+  --color-cancha-500: #2f8f5b;
+  --color-cancha-600: #1f7a49;
+  --color-cancha-700: #17633b;
+  --color-cancha-800: #124d2e;
+  --color-cancha-900: #0c3520;
+  --color-tinta-950: #0b1410;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-50 text-slate-800 antialiased;
+}
+
+/* Inputs de fecha y número con aspecto consistente */
+input[type='number']::-webkit-inner-spin-button {
+  opacity: 0.4;
+}

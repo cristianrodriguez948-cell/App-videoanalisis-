@@ -2,4 +2,24 @@
 
 Aplicación web para registrar acontecimientos de partidos de fútbol y generar estadísticas e informes.
 
-La especificación funcional está en [docs/ESPECIFICACION.md](docs/ESPECIFICACION.md).
+- Especificación funcional: [docs/ESPECIFICACION.md](docs/ESPECIFICACION.md)
+- Arquitectura y base de datos: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
+
+## Estado
+
+| Etapa | Contenido | Estado |
+|---|---|---|
+| 1 | Temporadas, campeonatos, equipos, jugadores, plantillas, técnicos, orígenes, copia de seguridad | ✅ |
+| 2 | Partidos, alineaciones, registro de eventos | Pendiente |
+| 3 | Goles en cancha | Pendiente |
+| 4 | Estadísticas | Pendiente |
+| 5 | Informes PDF | Pendiente |
+
+## Desarrollo
+
+```bash
+npm install
+npm run dev        # servidor local
+npm test           # pruebas
+npm run build      # versión para publicar (carpeta dist/)
+```
