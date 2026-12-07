@@ -4,6 +4,7 @@ Aplicación web para registrar acontecimientos de partidos de fútbol y generar 
 
 - Especificación funcional: [docs/ESPECIFICACION.md](docs/ESPECIFICACION.md)
 - Arquitectura y base de datos: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
+- La app se usa como página de Claude: https://claude.ai/artifact/6CQmsNPCQb9seyTXwkwXcr
 
 ## Estado
 
@@ -21,5 +22,5 @@ Aplicación web para registrar acontecimientos de partidos de fútbol y generar 
 npm install
 npm run dev        # servidor local
 npm test           # pruebas
-npm run build      # versión para publicar (carpeta dist/)
+npm run build      # genera dist/index.html (una sola página) para publicar en Claude
 ```

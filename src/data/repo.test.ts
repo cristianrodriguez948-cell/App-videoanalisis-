@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { getDb, usarBaseEnMemoria } from '../db/client'
+import { almacen, iniciarAlmacen, persistenciaEnMemoria, type Fila } from '../db/almacen'
 import { ErrorUsuario } from './errores'
 import * as repo from './repo'
 import { exportarRespaldo, importarRespaldo } from './respaldo'
 
-beforeEach(async () => {
-  await usarBaseEnMemoria()
-})
+const origenes = repo.ORIGENES_PREDEFINIDOS.map((nombre, i) => ({ id: `o${i}`, nombre, es_sistema: true, activo: true, orden: i + 1 }))
+let guardado: ReturnType<typeof persistenciaEnMemoria>
+
+async function nuevaBase() {
+  guardado = persistenciaEnMemoria({ origenes })
+  await iniciarAlmacen(guardado)
+}
+
+beforeEach(nuevaBase)
 
 async function base() {
   const t2025 = await repo.crearTemporada({ nombre: '', anio: 2025 })
@@ -16,7 +22,29 @@ async function base() {
   return { t2025, t2026, nacional, penarol }
 }
 
-describe('esquema', () => {
+describe('persistencia', () => {
+  it('guarda los cambios y los recupera al volver a abrir', async () => {
+    const { t2026, nacional } = await base()
+    await repo.agregarAPlantilla(nacional, t2026, { nombre: 'Luis', apellido: 'Suárez' }, { numero: 9 })
+    await iniciarAlmacen(guardado)
+    expect((await repo.listarPlantilla(nacional, t2026))[0]).toMatchObject({ apellido: 'Suárez', numero: 9 })
+  })
+
+  it('no deja nada guardado si una operación no es válida', async () => {
+    const { t2026, nacional } = await base()
+    await repo.agregarAPlantilla(nacional, t2026, { nombre: 'Luis', apellido: 'Suárez' }, { numero: 9 })
+    await expect(
+      repo.agregarVariosAPlantilla(nacional, t2026, [
+        { numero: 1, nombre: 'A', apellido: 'Uno' },
+        { numero: 9, nombre: 'B', apellido: 'Nueve' },
+      ]),
+    ).rejects.toThrow('(9)')
+    await iniciarAlmacen(guardado)
+    expect((await repo.listarJugadores()).length).toBe(1)
+  })
+})
+
+describe('orígenes predefinidos', () => {
   it('trae los orígenes de jugada predefinidos', async () => {
     const o = await repo.listarOrigenes()
     expect(o.map((x) => x.nombre)).toEqual(['Pelota parada', 'Penal', 'Transición', 'Ataque organizado', 'Contraataque'])
@@ -49,11 +77,9 @@ describe('temporadas y campeonatos', () => {
   it('no deja quitar un equipo que ya jugó en el campeonato', async () => {
     const { t2026, nacional, penarol } = await base()
     const id = await repo.crearCampeonato({ temporada_id: t2026, nombre: 'Apertura', tipo: 'liga', equipo_ids: [nacional, penarol] })
-    const db = await getDb()
-    await db.query(
-      `INSERT INTO partido (campeonato_id, fecha, equipo_local_id, equipo_visitante_id) VALUES ($1, '2026-02-01', $2, $3)`,
-      [id, nacional, penarol],
-    )
+    await almacen().aplicar([
+      { tabla: 'partidos', fila: { id: 'p1', campeonato_id: id, equipo_local_id: nacional, equipo_visitante_id: penarol } },
+    ])
     await expect(
       repo.actualizarCampeonato(id, { temporada_id: t2026, nombre: 'Apertura', tipo: 'liga', equipo_ids: [nacional] }),
     ).rejects.toThrow('Peñarol')
@@ -143,10 +169,11 @@ describe('respaldo', () => {
   it('exporta e importa todos los datos', async () => {
     const { t2026, nacional } = await base()
     await repo.agregarAPlantilla(nacional, t2026, { nombre: 'Luis', apellido: 'Suárez', fecha_nacimiento: '1987-01-24' }, { numero: 9 })
-    const r = JSON.parse(JSON.stringify(await exportarRespaldo()))
+    const r = JSON.parse(JSON.stringify(exportarRespaldo()))
 
-    await usarBaseEnMemoria()
+    await iniciarAlmacen(persistenciaEnMemoria({ equipos: [{ id: 'viejo', nombre: 'Borrar' } as Fila] }))
     await importarRespaldo(r)
+    expect((await repo.listarEquipos()).map((e) => e.nombre)).toEqual(['Nacional', 'Peñarol'])
 
     const j = await repo.listarJugadores()
     expect(j[0]).toMatchObject({ apellido: 'Suárez', fecha_nacimiento: '1987-01-24', equipo_actual: 'Nacional', numero_actual: 9 })

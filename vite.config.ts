@@ -2,13 +2,12 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { viteSingleFile } from 'vite-plugin-singlefile'
 
 export default defineConfig({
-  // Rutas relativas: la app funciona servida desde cualquier carpeta (GitHub Pages incluido).
   base: './',
-  plugins: [react(), tailwindcss()],
-  // PGlite trae su propio WASM; Vite no debe pre-empaquetarlo.
-  optimizeDeps: { exclude: ['@electric-sql/pglite'] },
+  // Todo en un único index.html: así se publica como una página de Claude.
+  plugins: [react(), tailwindcss(), viteSingleFile()],
   test: {
     environment: 'node',
   },

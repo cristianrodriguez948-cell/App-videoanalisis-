@@ -1,67 +1,39 @@
-import { getDb } from '../db/client'
-import { migraciones } from '../db/migrations'
-import { ErrorUsuario, traducirError } from './errores'
+import { almacen, TABLAS, type Cambio, type Fila, type Tabla } from '../db/almacen'
+import { ErrorUsuario } from './errores'
 
-/** Tablas en orden de dependencias (padres primero). */
-const TABLAS = [
-  'temporada',
-  'equipo',
-  'campeonato',
-  'campeonato_equipo',
-  'jugador',
-  'plantilla',
-  'tecnico',
-  'tecnico_equipo',
-  'origen_jugada',
-  'partido',
-  'alineacion',
-  'evento',
-] as const
+export const VERSION_DATOS = 1
 
 export interface Respaldo {
   aplicacion: 'videoanalisis'
-  version_esquema: number
+  version_datos: number
   creado_en: string
-  datos: Record<string, unknown[]>
+  datos: Partial<Record<Tabla, Fila[]>>
 }
 
-export async function exportarRespaldo(): Promise<Respaldo> {
-  const db = await getDb()
-  const datos: Record<string, unknown[]> = {}
-  for (const t of TABLAS) {
-    const { rows } = await db.query<{ d: unknown[] }>(`SELECT coalesce(json_agg(x), '[]'::json) AS d FROM ${t} x`)
-    datos[t] = rows[0].d
-  }
+export function exportarRespaldo(): Respaldo {
   return {
     aplicacion: 'videoanalisis',
-    version_esquema: migraciones[migraciones.length - 1].version,
+    version_datos: VERSION_DATOS,
     creado_en: new Date().toISOString(),
-    datos,
+    datos: almacen().exportar(),
   }
 }
 
 /** Reemplaza TODOS los datos actuales por los del respaldo. */
 export async function importarRespaldo(r: Respaldo): Promise<void> {
-  if (r?.aplicacion !== 'videoanalisis' || typeof r.datos !== 'object') {
+  if (r?.aplicacion !== 'videoanalisis' || typeof r.datos !== 'object' || r.datos === null) {
     throw new ErrorUsuario('El archivo no es un respaldo válido de esta aplicación.')
   }
-  const actual = migraciones[migraciones.length - 1].version
-  if (r.version_esquema > actual) {
-    throw new ErrorUsuario('El respaldo es de una versión más nueva de la aplicación. Actualizá la aplicación primero.')
+  if ((r.version_datos ?? 0) > VERSION_DATOS) {
+    throw new ErrorUsuario('El respaldo es de una versión más nueva de la aplicación.')
   }
-  const db = await getDb()
-  try {
-    await db.transaction(async (tx) => {
-      for (const t of [...TABLAS].reverse()) await tx.exec(`DELETE FROM ${t}`)
-      for (const t of TABLAS) {
-        const filas = r.datos[t] ?? []
-        if (!filas.length) continue
-        await tx.query(`INSERT INTO ${t} SELECT * FROM json_populate_recordset(null::${t}, $1::json)`, [
-          JSON.stringify(filas),
-        ])
-      }
-    })
-  } catch (e) {
-    throw traducirError(e)
+  const a = almacen()
+  const cambios: Cambio[] = []
+  for (const t of TABLAS) {
+    const nuevas = (r.datos[t] ?? []).filter((f): f is Fila => !!f && typeof f.id === 'string')
+    const ids = new Set(nuevas.map((f) => f.id))
+    for (const f of a.filas<Fila>(t)) if (!ids.has(f.id)) cambios.push({ tabla: t, borrar: f.id })
+    for (const f of nuevas) cambios.push({ tabla: t, fila: f })
   }
+  await a.aplicar(cambios)
 }

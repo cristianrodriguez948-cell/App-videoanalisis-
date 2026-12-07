@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { createHashRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { Layout } from './components/Layout'
-import { getDb } from './db/client'
+import { iniciarAlmacen, persistenciaClaude, persistenciaLocal } from './db/almacen'
+import { invalidarDatos } from './lib/datos'
+import { esperarClaude, usarCapacidad } from './lib/claude'
 import { Campeonatos } from './pages/Campeonatos'
 import { Configuracion } from './pages/Configuracion'
 import { EquipoDetalle } from './pages/EquipoDetalle'
@@ -12,7 +14,7 @@ import { Jugadores } from './pages/Jugadores'
 import { Tecnicos } from './pages/Tecnicos'
 import { Temporadas } from './pages/Temporadas'
 
-const router = createHashRouter([
+const router = createMemoryRouter([
   {
     path: '/',
     element: <Layout />,
@@ -30,26 +32,44 @@ const router = createHashRouter([
   },
 ])
 
+async function abrir() {
+  if (await esperarClaude()) {
+    const db = await usarCapacidad<Parameters<typeof persistenciaClaude>[0]>('db')
+    if (!db) throw new Error('No se pudo acceder a los datos. Verificá que hayas iniciado sesión en Claude y volvé a abrir la app.')
+    return iniciarAlmacen(persistenciaClaude(db))
+  }
+  return iniciarAlmacen(persistenciaLocal())
+}
+
 export function App() {
   const [estado, setEstado] = useState<'cargando' | 'listo' | string>('cargando')
 
   useEffect(() => {
-    getDb().then(
-      () => setEstado('listo'),
+    let quitar = () => {}
+    abrir().then(
+      (a) => {
+        // Cambios hechos desde otro dispositivo: la pantalla se actualiza sola.
+        quitar = a.alCambiar(invalidarDatos)
+        setEstado('listo')
+      },
       (e: Error) => setEstado(e.message || 'Error desconocido'),
     )
+    return () => quitar()
   }, [])
 
   if (estado === 'cargando') {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-slate-500">Abriendo base de datos…</div>
+      <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-slate-500">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-cancha-600" />
+        Cargando tus datos…
+      </div>
     )
   }
   if (estado !== 'listo') {
     return (
       <div className="flex h-full items-center justify-center p-8">
         <div className="max-w-md rounded-xl border border-red-200 bg-white p-6 text-sm">
-          <p className="font-semibold text-red-700">No se pudo abrir la base de datos.</p>
+          <p className="font-semibold text-red-700">No se pudieron cargar los datos.</p>
           <p className="mt-2 text-slate-600">{estado}</p>
         </div>
       </div>

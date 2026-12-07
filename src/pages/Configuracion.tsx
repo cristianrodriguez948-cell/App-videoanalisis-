@@ -4,6 +4,7 @@ import { Boton, BotonIcono, Confirmar, Encabezado, Entrada, Etiqueta, MensajeErr
 import * as repo from '../data/repo'
 import { exportarRespaldo, importarRespaldo, type Respaldo } from '../data/respaldo'
 import type { OrigenJugada } from '../data/tipos'
+import { descargarArchivo } from '../lib/claude'
 import { useAccion, useDatos } from '../lib/datos'
 
 export function Configuracion() {
@@ -109,15 +110,12 @@ function RespaldoDatos() {
   const accion = useAccion()
 
   async function descargar() {
-    const r = await accion.ejecutar(exportarRespaldo)
-    if (!r) return
-    const blob = new Blob([JSON.stringify(r)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `videoanalisis-respaldo-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
-    setMensaje('Respaldo descargado.')
+    setMensaje(null)
+    const ok = await descargarArchivo(
+      `videoanalisis-respaldo-${new Date().toLocaleDateString('sv')}.json`,
+      JSON.stringify(exportarRespaldo()),
+    )
+    setMensaje(ok ? 'Copia descargada.' : 'No se pudo descargar la copia.')
   }
 
   async function leerArchivo(f: File) {
@@ -134,11 +132,11 @@ function RespaldoDatos() {
       <TituloSeccion>Copia de seguridad</TituloSeccion>
       <div className="space-y-4 px-5 py-4 text-sm text-slate-600">
         <p>
-          Por ahora los datos se guardan <b>en este navegador, en esta computadora</b>. Descargá una copia de seguridad cada tanto
-          (y antes de borrar el historial del navegador). Con ese archivo podés recuperar todo o pasar los datos a otra computadora.
+          Tus datos se guardan solos en tu cuenta de Claude y se ven igual en la computadora y en la tablet. Igual conviene descargar
+          una copia de seguridad cada tanto: con ese archivo podés recuperar todo si algo se borra por error.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Boton variante="primario" onClick={descargar} disabled={accion.ocupado}>
+          <Boton variante="primario" onClick={descargar}>
             <Download size={16} /> Descargar copia
           </Boton>
           <Boton onClick={() => archivo.current?.click()}>
