@@ -10,7 +10,8 @@
 Cada vez que se agregue un tipo de evento, opción o situación de juego nueva (por ejemplo un resultado de remate,
 un origen, una opción de pelota parada, un patrón), también hay que sumarla en las estadísticas:
 
-- `src/data/estadisticas.ts` (contadores, zonas, avisos de "Lo que se repite") y `src/data/patrones.ts` (métricas para
+- `src/data/estadisticas.ts` (contadores, zonas, avisos de "Lo que se repite"), `src/data/jugadoresStats.ts` (si tiene un
+  jugador protagonista) y `src/data/patrones.ts` (métricas para
   los gráficos de tramos y bandas);
 - las pantallas que las muestran: `src/components/EstadisticasEquipo.tsx`, el Resumen de `src/pages/PartidoDetalle.tsx`
   y la pestaña Estadísticas de `src/pages/CampeonatoDetalle.tsx`;

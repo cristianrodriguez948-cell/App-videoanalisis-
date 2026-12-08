@@ -14,6 +14,7 @@ import {
   type PelotaParadaTipo,
 } from '../data/estadisticas'
 import { useOrden } from '../lib/orden'
+import { cada90, type StatsJugador } from '../data/jugadoresStats'
 import { Cancha } from './Cancha'
 import { Avisos, Forma, GraficoBandas, GraficoTramos, SelectorMetrica } from './Graficos'
 import { porBanda, porTramo } from '../data/patrones'
@@ -177,6 +178,8 @@ export function EstadisticasEquipo({ equipoId, nombreEquipo = 'El equipo' }: { e
           {est.partidos_con_eventos > 0 && est.favor.goles > 0 && <TablaPiernas piernas={est.piernas} />}
           {est.pelota_parada_tipos.length > 0 && <TablaPelotaParada tipos={est.pelota_parada_tipos} />}
           {est.patrones.length > 0 && <TablaPatrones patrones={est.patrones} />}
+
+          {est.jugadores.length > 0 && <TablaJugadores jugadores={est.jugadores} />}
 
           {(est.goleadores.length > 0 || est.origenes.length > 0) && (
             <div className="grid gap-6 lg:grid-cols-2">
@@ -451,6 +454,102 @@ export function MapaZonas({ zonas, partidos, modo }: { zonas: { favor: Zonas; co
         </p>
       </div>
     </Tarjeta>
+  )
+}
+
+const decimales = (v: number | null) => (v === null ? '–' : v.toFixed(2).replace('.', ','))
+
+/** Todos los jugadores del equipo: minutos y lo que hizo cada uno. Se ordena tocando las columnas. */
+export function TablaJugadores({ jugadores }: { jugadores: StatsJugador[] }) {
+  const { ordenadas, columna } = useOrden(
+    jugadores,
+    {
+      nombre: (j) => j.nombre,
+      pj: (j) => j.pj,
+      titular: (j) => j.titular,
+      minutos: (j) => j.minutos,
+      goles: (j) => j.goles,
+      asistencias: (j) => j.asistencias,
+      ga90: (j) => cada90(j.goles + j.asistencias, j.minutos),
+      remates: (j) => j.remates,
+      al_arco: (j) => j.al_arco,
+      situaciones: (j) => j.situaciones,
+      participaciones: (j) => j.participaciones,
+      amarillas: (j) => j.amarillas,
+      rojas: (j) => j.rojas,
+    },
+    { clave: 'goles', desc: true },
+  )
+  const max = Math.max(1, ...jugadores.map((j) => j.minutos))
+  const num = (texto: string, clave: Parameters<typeof columna>[0], titulo?: string) => ({ texto, clase: 'text-right', titulo, ...columna(clave) })
+  const sinMinutos = jugadores.every((j) => !j.pj_con_minutos)
+  return (
+    <Tarjeta>
+      <TituloSeccion>Jugadores</TituloSeccion>
+      <p className="px-5 pt-3 text-xs text-slate-500">
+        {sinMinutos
+          ? 'Los minutos salen de las alineaciones y los cambios: cargá la alineación en cada partido para verlos.'
+          : 'Minutos según las alineaciones y los cambios cargados. Tocá una columna para ordenar. «G+A cada 90\'»: goles más asistencias cada 90 minutos (desde 90 minutos jugados).'}
+      </p>
+      <Tabla
+        columnas={[
+          { texto: 'Jugador', ...columna('nombre') },
+          num('PJ', 'pj'),
+          num('Tit.', 'titular'),
+          { texto: 'Minutos', ...columna('minutos') },
+          num('Goles', 'goles'),
+          num('Asist.', 'asistencias'),
+          num("G+A cada 90'", 'ga90'),
+          num('Remates', 'remates'),
+          num('Al arco', 'al_arco'),
+          num('Sit. claras', 'situaciones'),
+          num('En jugadas', 'participaciones'),
+          num('Amar.', 'amarillas'),
+          num('Rojas', 'rojas'),
+        ]}
+      >
+        {ordenadas.map((j) => (
+          <tr key={j.jugador_id}>
+            <Celda className="whitespace-nowrap">
+              <Link to={`/jugadores/${j.jugador_id}`} className="hover:underline">
+                {j.nombre}
+              </Link>
+            </Celda>
+            <Celda className="text-right tabular-nums">{j.pj}</Celda>
+            <Celda className="text-right tabular-nums">{j.titular}</Celda>
+            <Celda>
+              <span className="flex items-center gap-2">
+                <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
+                  <span className="block h-full rounded-full bg-cancha-600" style={{ width: `${(j.minutos / max) * 100}%` }} />
+                </span>
+                <span className="tabular-nums">{j.pj_con_minutos ? j.minutos : '–'}</span>
+              </span>
+            </Celda>
+            <Celda className="text-right font-semibold tabular-nums">
+              {j.goles || ''}
+              {j.goles_penal > 0 && <span className="ml-1 text-xs font-normal text-slate-400">({j.goles_penal} p.)</span>}
+            </Celda>
+            <Celda className="text-right tabular-nums">{j.asistencias || ''}</Celda>
+            <Celda className="text-right tabular-nums text-slate-600">{decimales(cada90(j.goles + j.asistencias, j.minutos))}</Celda>
+            <Celda className="text-right tabular-nums">{j.remates || ''}</Celda>
+            <Celda className="text-right tabular-nums">{j.al_arco || ''}</Celda>
+            <Celda className="text-right tabular-nums">{j.situaciones || ''}</Celda>
+            <Celda className="text-right tabular-nums">{j.participaciones || ''}</Celda>
+            <Celda className="text-right tabular-nums">{j.amarillas ? <TarjetaColor color="amarilla" n={j.amarillas} /> : ''}</Celda>
+            <Celda className="text-right tabular-nums">{j.rojas ? <TarjetaColor color="roja" n={j.rojas} /> : ''}</Celda>
+          </tr>
+        ))}
+      </Tabla>
+    </Tarjeta>
+  )
+}
+
+function TarjetaColor({ color, n }: { color: 'amarilla' | 'roja'; n: number }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className={`inline-block h-3 w-2 rounded-[2px] ${color === 'amarilla' ? 'bg-amber-400' : 'bg-red-600'}`} />
+      {n}
+    </span>
   )
 }
 

@@ -7,6 +7,7 @@ import type { Id } from '../data/tipos'
 import { useAccion, useDatos } from '../lib/datos'
 import { formatoFecha, nombrePosicion } from '../lib/futbol'
 import { FormJugador } from './Jugadores'
+import { EstadisticasJugador } from '../components/EstadisticasJugador'
 
 function edad(nacimiento: string | null): number | null {
   if (!nacimiento) return null
@@ -99,7 +100,7 @@ export function JugadorDetalle() {
           )}
         </Tarjeta>
       </div>
-      <p className="mt-6 text-sm text-slate-400">Sus estadísticas aparecerán acá cuando se registren partidos.</p>
+      <EstadisticasJugador jugadorId={j.id} />
 
       {editando && <FormJugador jugador={j} onCerrar={() => setEditando(false)} />}
       <Confirmar

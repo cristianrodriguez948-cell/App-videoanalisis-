@@ -10,6 +10,7 @@ import {
   esJugado, origenesDe, ordenPartidos, todosLosPartidos, type Evento, type PartidoListado, type PartidoR,
 } from './partidos'
 import type { Id } from './tipos'
+import { jugadoresDeEquipo, type StatsJugador } from './jugadoresStats'
 import { conteoZonas, zonaDe } from '../lib/zonas'
 import { BANDAS, TRAMOS, metricasDe, patronesAcumulados, porTramo, porBanda, type Metrica, type PatronAcumulado } from './patrones'
 
@@ -455,6 +456,7 @@ export interface EstadisticasEquipo {
   patrones: PatronAcumulado[]
   avisos: Aviso[]
   pelota_parada_tipos: PelotaParadaTipo[]
+  jugadores: StatsJugador[]
 }
 
 export function filtrarPartidosEquipo(equipoId: Id, f: FiltroEquipo): PartidoR[] {
@@ -540,6 +542,7 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
       origenes: [...origenes.values()],
     }),
     pelota_parada_tipos: pelotaParadaPorTipo(lista, equipoId),
+    jugadores: jugadoresDeEquipo(lista, equipoId),
   }
 }
 
