@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Crosshair,
   CalendarDays,
   ClipboardList,
   Home,
@@ -26,6 +27,7 @@ const GRUPOS: { titulo?: string; items: ItemMenu[] }[] = [
     items: [
       { a: '/partidos', texto: 'Partidos', icono: ClipboardList },
       { a: '/estadisticas', texto: 'Estadísticas', icono: BarChart3 },
+      { a: '/previas', texto: 'Análisis previo', icono: Crosshair },
     ],
   },
   {

@@ -544,7 +544,12 @@ function aplicarUltimos(lista: PartidoR[], n: number): PartidoR[] {
 }
 
 export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise<EstadisticasEquipo> {
-  const lista = aplicarUltimos(filtrarPartidosEquipo(equipoId, f), f.ultimos ?? 0).sort(ordenPartidos)
+  return estadisticasDePartidos(equipoId, aplicarUltimos(filtrarPartidosEquipo(equipoId, f), f.ultimos ?? 0), f)
+}
+
+/** Las estadísticas de un equipo en una lista de partidos elegida a mano (por ejemplo, para un análisis previo). */
+export function estadisticasDePartidos(equipoId: Id, elegidos: PartidoR[], f: Pick<FiltroEquipo, 'tiempo'> = {}): EstadisticasEquipo {
+  const lista = [...elegidos].sort(ordenPartidos)
   const listaT = lista.map((p) => soloTiempo(p, f.tiempo))
   const totales = totalesVacios()
   const local = totalesVacios()

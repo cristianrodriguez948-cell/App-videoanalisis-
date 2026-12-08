@@ -35,7 +35,7 @@ export function limpiar(t: unknown): string {
     .join('')
 }
 
-function rgb(hex: string): [number, number, number] {
+export function rgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '')
   const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h.slice(0, 6), 16)
   return Number.isNaN(n) ? [100, 116, 139] : [(n >> 16) & 255, (n >> 8) & 255, n & 255]
@@ -46,7 +46,7 @@ function mezclar(a: string, b: string, t: number): [number, number, number] {
   return [0, 1, 2].map((i) => Math.round(x[i] + (y[i] - x[i]) * t)) as [number, number, number]
 }
 /** true si conviene escribir en blanco sobre ese color. */
-function oscuro(c: [number, number, number]) {
+export function oscuro(c: [number, number, number]) {
   return c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 < 150
 }
 
@@ -55,6 +55,8 @@ export interface MarcaPdf {
   color: string
   texto?: string
   radio?: number
+  /** Texto chico debajo (por ejemplo, el apellido). */
+  etiqueta?: string
 }
 export interface LineaPdf {
   desde: Punto
@@ -96,25 +98,31 @@ export class Informe {
   y = 0
   private readonly alto: number
   private readonly titulo: string
+  /** Color de la franja de arriba, los títulos y los recuadros. */
+  readonly acento: string
+  private readonly rotulo: string
 
-  constructor(titulo: string, subtitulo?: string, detalle?: string) {
+  constructor(titulo: string, subtitulo?: string, detalle?: string, o: { color?: string | null; rotulo?: string; sinEncabezado?: boolean } = {}) {
     this.titulo = titulo
+    this.acento = o.color && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : VERDE
+    this.rotulo = o.rotulo ?? 'VIDEOANÁLISIS · INFORME'
     this.doc = new jsPDF({ unit: 'mm', format: 'a4' })
     this.ancho = this.doc.internal.pageSize.getWidth() - this.margen * 2
     this.alto = this.doc.internal.pageSize.getHeight()
     this.doc.setProperties({ title: limpiar(titulo), creator: 'Videoanálisis' })
-    this.encabezado(subtitulo, detalle)
+    if (o.sinEncabezado) this.y = 16
+    else this.encabezado(subtitulo, detalle)
   }
 
   private encabezado(subtitulo?: string, detalle?: string) {
     const d = this.doc
     const W = this.ancho + this.margen * 2
-    d.setFillColor(...rgb(VERDE))
+    d.setFillColor(...rgb(this.acento))
     d.rect(0, 0, W, 30, 'F')
     d.setTextColor(255, 255, 255)
     d.setFont('helvetica', 'normal')
     d.setFontSize(8)
-    d.text('VIDEOANÁLISIS · INFORME', this.margen, 9)
+    d.text(limpiar(this.rotulo), this.margen, 9)
     d.text(limpiar(new Date().toLocaleDateString('es-UY', { day: 'numeric', month: 'long', year: 'numeric' })), W - this.margen, 9, {
       align: 'right',
     })
@@ -151,7 +159,7 @@ export class Informe {
     d.setFontSize(12)
     d.setTextColor(...rgb(TINTA))
     d.text(limpiar(titulo), this.margen, this.y)
-    d.setDrawColor(...rgb(VERDE))
+    d.setDrawColor(...rgb(this.acento))
     d.setLineWidth(0.6)
     d.line(this.margen, this.y + 1.8, this.margen + 12, this.y + 1.8)
     this.y += 6
@@ -357,6 +365,12 @@ export class Informe {
         d.setTextColor(...(oscuro(rgb(m.color)) ? ([255, 255, 255] as [number, number, number]) : rgb(TINTA)))
         d.text(limpiar(m.texto), c.x, c.y + 0.7, { align: 'center' })
       }
+      if (m.etiqueta) {
+        d.setFont('helvetica', 'bold')
+        d.setFontSize(5.2)
+        d.setTextColor(255, 255, 255)
+        d.text(limpiar(m.etiqueta), c.x, c.y + r + 2.2, { align: 'center' })
+      }
     }
     let usado = y - this.y + alto
     if (o.pie) {
@@ -451,6 +465,43 @@ export class Informe {
       d.text(limpiar(g), cx, base + 3.6, { align: 'center' })
     })
     return base + 5 - this.y
+  }
+
+  /** Recuadros con un número grande en color y una barrita a la izquierda (3 o 4 por fila). */
+  tarjetas(items: { valor: string | number; texto: string }[], porFila = Math.min(4, Math.max(3, items.length))) {
+    if (!items.length) return
+    const d = this.doc
+    const sep = 4
+    const w = (this.ancho - sep * (porFila - 1)) / porFila
+    const h = 19
+    for (let i = 0; i < items.length; i += porFila) {
+      this.espacio(h + 4)
+      items.slice(i, i + porFila).forEach((it, k) => {
+        const x = this.margen + k * (w + sep)
+        d.setFillColor(...mezclar(this.acento, '#ffffff', 0.92))
+        d.roundedRect(x, this.y, w, h, 1.5, 1.5, 'F')
+        d.setFillColor(...rgb(this.acento))
+        d.rect(x, this.y, 1.4, h, 'F')
+        d.setFont('helvetica', 'bold')
+        d.setFontSize(15)
+        d.setTextColor(...rgb(this.acento))
+        d.text(limpiar(it.valor), x + 4.5, this.y + 8)
+        d.setFont('helvetica', 'normal')
+        d.setFontSize(7.5)
+        d.setTextColor(...rgb('#334155'))
+        const lineas: string[] = d.splitTextToSize(limpiar(it.texto), w - 7)
+        d.text(lineas.slice(0, 2), x + 4.5, this.y + 12.5)
+      })
+      this.y += h + 4
+    }
+  }
+
+  /** Un texto escrito por el entrenador, con su título chico. No dibuja nada si está vacío. */
+  nota(titulo: string, texto: string | null | undefined) {
+    if (!texto?.trim()) return
+    this.espacio(14)
+    this.subtitulo(titulo.toUpperCase())
+    this.parrafo(texto.trim(), { tamano: 9.5, color: '#1e293b' })
   }
 
   /** Lista de frases con un puntito de color adelante. */

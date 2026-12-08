@@ -5,6 +5,7 @@
 import { almacen } from '../db/almacen'
 import { COLOR_CONTRA, COLOR_FAVOR, Informe, nombreArchivo, type LineaPdf, type MarcaPdf } from '../lib/pdf'
 import { formatoFecha, nombrePosicion } from '../lib/futbol'
+import { colorSobreCesped } from '../lib/colores'
 import { puestosSistema } from '../lib/sistemas'
 import { conteoZonas, zonaDe } from '../lib/zonas'
 import {
@@ -214,7 +215,7 @@ export async function informePartido(partidoId: Id): Promise<ArchivoPdf> {
         if (e.tipo !== 'remate' || e.equipo_id !== eq) continue
         for (const t of e.jugada ?? []) {
           lineas.push({ desde: t.desde, hasta: t.hasta, color: t.tipo === 'remate' ? '#ef4444' : '#ffffff', punteada: t.tipo === 'pase' })
-          marcas.push({ punto: t.desde, color: colorDe(eq), texto: t.jugador_id ? String(numero(t.jugador_id) ?? '') : '', radio: 2 })
+          marcas.push({ punto: t.desde, color: colorSobreCesped(colorDe(eq)), texto: t.jugador_id ? String(numero(t.jugador_id) ?? '') : '', radio: 2 })
         }
         if (e.ubicacion) marcas.push({ punto: e.ubicacion, color: COLOR_RESULTADO[e.resultado] })
       }
@@ -257,7 +258,7 @@ export async function informePartido(partidoId: Id): Promise<ArchivoPdf> {
         return inf.cancha(x, w, {
           titulo: `${equipoDe(eq)} (${al.sistema})`,
           marcas: al.titulares
-            .map((j, i): MarcaPdf | null => (j && puestos[i] ? { punto: puestos[i], color: colorDe(eq), texto: String(num(eq, j) ?? ''), radio: 2.6 } : null))
+            .map((j, i): MarcaPdf | null => (j && puestos[i] ? { punto: puestos[i], color: colorSobreCesped(colorDe(eq)), texto: String(num(eq, j) ?? ''), radio: 2.6 } : null))
             .filter((m): m is MarcaPdf => !!m),
         })
       }),

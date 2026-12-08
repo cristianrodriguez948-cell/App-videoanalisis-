@@ -15,6 +15,8 @@ import { JugadorDetalle } from './pages/JugadorDetalle'
 import { Jugadores } from './pages/Jugadores'
 import { PartidoDetalle } from './pages/PartidoDetalle'
 import { Partidos } from './pages/Partidos'
+import { Previas } from './pages/Previas'
+import { PreviaDetalle } from './pages/PreviaDetalle'
 import { Tecnicos } from './pages/Tecnicos'
 import { Temporadas } from './pages/Temporadas'
 
@@ -30,6 +32,8 @@ const router = createMemoryRouter([
       { path: 'partidos', element: <Partidos /> },
       { path: 'partidos/:id', element: <PartidoDetalle /> },
       { path: 'estadisticas', element: <Estadisticas /> },
+      { path: 'previas', element: <Previas /> },
+      { path: 'previas/:id', element: <PreviaDetalle /> },
       { path: 'equipos', element: <Equipos /> },
       { path: 'equipos/:id', element: <EquipoDetalle /> },
       { path: 'jugadores', element: <Jugadores /> },
