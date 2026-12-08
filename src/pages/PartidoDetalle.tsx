@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowLeftRight, CircleAlert, Flag, Pencil, Plus, RectangleVertical, Settings2, Target, Trash2, Undo2, Zap } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Cancha, type Linea, type Marca } from '../components/Cancha'
@@ -9,14 +9,19 @@ import {
   BotonIcono,
   Camiseta,
   Campo,
+  Celda,
   Cargando,
   Confirmar,
   Encabezado,
+  Entrada,
   Escudo,
+  MensajeError,
+  Modal,
   Etiqueta,
   ModalFormulario,
   Pestanas,
   Selector,
+  Tabla,
   Tarjeta,
   TituloSeccion,
   Vacio,
@@ -35,6 +40,11 @@ import {
   jugadoresParaPartido,
   nombreJugadorCorto,
   obtenerPartido,
+  agregarPatron,
+  renombrarPatron,
+  eliminarPatron,
+  type Patron,
+  type TipoEvento,
   cambiarMarcadorAutomatico,
   origenesDe,
   puedeDeshacer,
@@ -176,14 +186,169 @@ export function PartidoDetalle() {
 
 // ---------------- Eventos ----------------
 
-const BOTONES: { texto: string; ev: NuevoEvento }[] = [
-  { texto: 'Remate', ev: { tipo: 'remate' } },
-  { texto: 'Situación clara', ev: { tipo: 'situacion_clara' } },
-  { texto: 'Pelota parada', ev: { tipo: 'pelota_parada' } },
-  { texto: 'Gol en contra', ev: { tipo: 'gol_en_contra' } },
-  { texto: 'Tarjeta', ev: { tipo: 'tarjeta' } },
-  { texto: 'Cambio', ev: { tipo: 'cambio' } },
+type Icono = typeof Target
+
+const BOTONES: { texto: string; ayuda?: string; tipo: TipoEvento; icono: Icono; destacado?: boolean }[] = [
+  { texto: 'Remate', ayuda: 'Gol, atajada, desviada o afuera', tipo: 'remate', icono: Target, destacado: true },
+  { texto: 'Situación clara', tipo: 'situacion_clara', icono: Zap },
+  { texto: 'Pelota parada', tipo: 'pelota_parada', icono: Flag },
+  { texto: 'Gol en contra', ayuda: 'Lo hizo un jugador de este equipo', tipo: 'gol_en_contra', icono: CircleAlert },
+  { texto: 'Tarjeta', tipo: 'tarjeta', icono: RectangleVertical },
+  { texto: 'Cambio', tipo: 'cambio', icono: ArrowLeftRight },
 ]
+
+const CLASE_TECLA =
+  'flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-sm font-medium leading-tight shadow-sm transition active:scale-[.97]'
+
+/** Botonera para anotar: una por equipo, cada tecla abre el evento con el equipo ya elegido. */
+function Botonera({ p, onElegir }: { p: Partido; onElegir: (ev: NuevoEvento) => void }) {
+  const [nuevoPatron, setNuevoPatron] = useState(false)
+  const [editando, setEditando] = useState(false)
+  const cuenta = (eq: Id, patronId: Id) => p.eventos.filter((e) => e.tipo === 'patron' && e.patron_id === patronId && e.equipo_id === eq).length
+
+  return (
+    <div className="mb-4 space-y-2">
+      <div className="grid gap-4 md:grid-cols-2">
+        {[p.equipo_local_id, p.equipo_visitante_id].map((eq) => {
+          const local = eq === p.equipo_local_id
+          const nombre = local ? p.local_nombre : p.visitante_nombre
+          const rival = local ? p.equipo_visitante_id : p.equipo_local_id
+          return (
+            <Tarjeta key={eq} className="p-3">
+              <div className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                <Escudo nombre={nombre} color={local ? p.local_color : p.visitante_color} /> {nombre}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {BOTONES.map((b) => (
+                  <button
+                    key={b.tipo}
+                    type="button"
+                    title={b.ayuda}
+                    onClick={() => onElegir({ tipo: b.tipo, equipo_id: b.tipo === 'gol_en_contra' ? rival : eq })}
+                    className={`${CLASE_TECLA} ${
+                      b.destacado
+                        ? 'border-cancha-700 bg-cancha-700 text-white hover:bg-cancha-800'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <b.icono size={18} className={b.destacado ? '' : 'text-slate-400'} />
+                    {b.texto}
+                  </button>
+                ))}
+                {p.patrones.map((pt) => (
+                  <button
+                    key={pt.id}
+                    type="button"
+                    onClick={() => onElegir({ tipo: 'patron', patron_id: pt.id, equipo_id: eq })}
+                    className={`${CLASE_TECLA} relative border-2 bg-white text-slate-800 hover:bg-slate-50`}
+                    style={{ borderColor: pt.color }}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: pt.color }} />
+                    {pt.nombre}
+                    {cuenta(eq, pt.id) > 0 && (
+                      <span className="absolute top-1 right-1.5 text-[11px] font-semibold tabular-nums" style={{ color: pt.color }}>
+                        {cuenta(eq, pt.id)}
+                      </span>
+                    )}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setNuevoPatron(true)}
+                  title="Agregar un patrón que aparece en este partido"
+                  className={`${CLASE_TECLA} border-dashed border-slate-300 bg-slate-50 text-slate-500 hover:border-slate-400 hover:text-slate-700`}
+                >
+                  <Plus size={20} />
+                  <span className="text-xs">Patrón</span>
+                </button>
+              </div>
+            </Tarjeta>
+          )
+        })}
+      </div>
+      <div className="flex items-center justify-between px-1 text-xs text-slate-500">
+        <span>Tocá una tecla, escribí el minuto y apretá Enter para guardar.</span>
+        {p.patrones.length > 0 && (
+          <button type="button" className="inline-flex items-center gap-1 hover:text-slate-800" onClick={() => setEditando(true)}>
+            <Settings2 size={13} /> Editar patrones de este partido
+          </button>
+        )}
+      </div>
+      {nuevoPatron && <FormPatron p={p} onCerrar={() => setNuevoPatron(false)} />}
+      {editando && <EditarPatrones p={p} onCerrar={() => setEditando(false)} />}
+    </div>
+  )
+}
+
+function FormPatron({ p, onCerrar }: { p: Partido; onCerrar: () => void }) {
+  const [nombre, setNombre] = useState('')
+  const { ejecutar, ocupado, error } = useAccion()
+  return (
+    <ModalFormulario
+      titulo="Nuevo patrón"
+      abierto
+      onCerrar={onCerrar}
+      onGuardar={async () => {
+        if (await ejecutar(() => agregarPatron(p.id, nombre))) onCerrar()
+      }}
+      ocupado={ocupado}
+      error={error}
+      textoGuardar="Agregar"
+    >
+      <Campo etiqueta="¿Qué querés contar en este partido?">
+        {(id) => (
+          <Entrada id={id} value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej.: Pérdida en salida, Presión tras pérdida" autoFocus />
+        )}
+      </Campo>
+      <p className="text-xs text-slate-500">
+        Aparece como una tecla más en la botonera de los dos equipos, solo en este partido. Cada vez que la toques queda anotado con el
+        minuto y, si querés, el jugador y la zona.
+      </p>
+    </ModalFormulario>
+  )
+}
+
+function EditarPatrones({ p, onCerrar }: { p: Partido; onCerrar: () => void }) {
+  const accion = useAccion()
+  const [borrando, setBorrando] = useState<Patron | null>(null)
+  const veces = (id: Id) => p.eventos.filter((e) => e.tipo === 'patron' && e.patron_id === id).length
+  return (
+    <Modal titulo="Patrones de este partido" abierto onCerrar={onCerrar} pie={<Boton onClick={onCerrar}>Listo</Boton>}>
+      <ul className="space-y-2">
+        {p.patrones.map((pt) => (
+          <li key={pt.id} className="flex items-center gap-2">
+            <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: pt.color }} />
+            <Entrada
+              defaultValue={pt.nombre}
+              onBlur={(e) => e.target.value !== pt.nombre && accion.ejecutar(() => renombrarPatron(p.id, pt.id, e.target.value))}
+            />
+            <span className="w-16 shrink-0 text-right text-xs text-slate-500">{veces(pt.id)} {veces(pt.id) === 1 ? 'vez' : 'veces'}</span>
+            <BotonIcono titulo="Borrar patrón" onClick={() => setBorrando(pt)}>
+              <Trash2 size={15} />
+            </BotonIcono>
+          </li>
+        ))}
+      </ul>
+      <MensajeError>{accion.error}</MensajeError>
+      <Confirmar
+        abierto={!!borrando}
+        titulo="Borrar patrón"
+        texto={
+          <>
+            ¿Borrar <b>{borrando?.nombre}</b>
+            {borrando && veces(borrando.id) > 0 ? ` y las ${veces(borrando.id)} veces que lo anotaste` : ''}? Si fue un error, podés usar «Deshacer».
+          </>
+        }
+        textoConfirmar="Borrar"
+        onCerrar={() => setBorrando(null)}
+        onConfirmar={async () => {
+          await accion.ejecutar(() => eliminarPatron(p.id, borrando!.id))
+          setBorrando(null)
+        }}
+      />
+    </Modal>
+  )
+}
 
 function Eventos({ p }: { p: Partido }) {
   const [form, setForm] = useState<{ nuevo?: NuevoEvento; evento?: Evento } | null>(null)
@@ -196,22 +361,13 @@ function Eventos({ p }: { p: Partido }) {
 
   return (
     <>
-      <Tarjeta className="mb-4 p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-medium uppercase tracking-wide text-slate-500">Registrar</span>
-          {BOTONES.map((b) => (
-            <Boton key={b.texto} variante={b.ev.tipo === 'remate' ? 'primario' : 'secundario'} onClick={() => setForm({ nuevo: b.ev })}>
-              <Plus size={14} /> {b.texto}
-            </Boton>
-          ))}
-        </div>
-      </Tarjeta>
+      <Botonera p={p} onElegir={(ev) => setForm({ nuevo: ev })} />
 
       {!p.eventos.length ? (
         <Tarjeta>
           <Vacio
             titulo="Todavía no hay eventos"
-            texto="Mientras mirás el partido, registrá cada jugada con los botones de arriba. Si te equivocás, podés editar, borrar o deshacer."
+            texto="Mientras mirás el partido, registrá cada jugada con la botonera de arriba. Si te equivocás, podés editar, borrar o deshacer."
           />
         </Tarjeta>
       ) : (
@@ -230,7 +386,7 @@ function Eventos({ p }: { p: Partido }) {
                           {e.minuto !== null ? `${e.minuto}'` : '–'}
                         </span>
                         <Escudo nombre={local ? p.local_nombre : p.visitante_nombre} color={local ? p.local_color : p.visitante_color} />
-                        <span className="min-w-0 flex-1">{describir(e, nombreOrigen)}</span>
+                        <span className="min-w-0 flex-1">{describir(e, nombreOrigen, p.patrones)}</span>
                         <span className="flex shrink-0">
                           <BotonIcono titulo="Editar" onClick={() => setForm({ evento: e })}>
                             <Pencil size={15} />
@@ -265,7 +421,7 @@ function Eventos({ p }: { p: Partido }) {
   )
 }
 
-function describir(e: Evento, origen: (id: Id | null) => string | undefined): ReactNode {
+function describir(e: Evento, origen: (id: Id | null) => string | undefined, patrones: Patron[]): ReactNode {
   const j = (id: Id | null) => (id ? nombreJugadorCorto(id) : null)
   const extra = (t: string | null | undefined) => (t ? <span className="text-slate-400"> · {t}</span> : null)
   switch (e.tipo) {
@@ -321,6 +477,17 @@ function describir(e: Evento, origen: (id: Id | null) => string | undefined): Re
           <span className="text-red-500">▼</span> {j(e.jugador_id)} <span className="text-cancha-600">▲</span> {j(e.entra_id)}
         </>
       )
+    case 'patron': {
+      const pt = patrones.find((x) => x.id === e.patron_id)
+      return (
+        <>
+          <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: pt?.color ?? '#94a3b8' }} />
+          <b className="font-medium">{pt?.nombre ?? 'Patrón'}</b> {j(e.jugador_id)}
+          {extra(zonaDe(e.ubicacion) ? `Zona ${zonaDe(e.ubicacion)}` : null)}
+          {extra(e.nota)}
+        </>
+      )
+    }
   }
 }
 
@@ -582,6 +749,28 @@ function Resumen({ p }: { p: Partido }) {
         <TituloSeccion>Números del partido</TituloSeccion>
         <TablaContadores favor={favor} contra={contra} partidos={1} modo="total" textoFavor={p.local_nombre} textoContra={p.visitante_nombre} />
       </Tarjeta>
+      {p.patrones.length > 0 && (
+        <Tarjeta>
+          <TituloSeccion>Patrones de este partido</TituloSeccion>
+          <Tabla columnas={['Patrón', { texto: p.local_nombre, clase: 'text-right' }, { texto: p.visitante_nombre, clase: 'text-right' }, 'Minutos']}>
+            {p.patrones.map((pt) => {
+              const ev = p.eventos.filter((e) => e.tipo === 'patron' && e.patron_id === pt.id)
+              const n = (eq: Id) => ev.filter((e) => e.equipo_id === eq).length
+              return (
+                <tr key={pt.id}>
+                  <Celda>
+                    <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: pt.color }} />
+                    {pt.nombre}
+                  </Celda>
+                  <Celda className="text-right font-medium tabular-nums">{n(p.equipo_local_id)}</Celda>
+                  <Celda className="text-right font-medium tabular-nums">{n(p.equipo_visitante_id)}</Celda>
+                  <Celda className="text-xs text-slate-500">{ev.map((e) => `${e.minuto ?? '–'}' ${e.tiempo}`).join(' · ') || '—'}</Celda>
+                </tr>
+              )
+            })}
+          </Tabla>
+        </Tarjeta>
+      )}
       <label className="flex items-center gap-2 text-sm text-slate-600">
         <input type="checkbox" checked={verJugadas} onChange={(e) => setVerJugadas(e.target.checked)} /> Mostrar las jugadas dibujadas
       </label>

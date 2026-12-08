@@ -101,6 +101,21 @@ describe('partidos', () => {
     expect((await pa.obtenerPartido(otro))!.goles_local).toBe(1)
   })
 
+  it('patrones propios del partido', async () => {
+    const b = await base()
+    const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen })
+    const pt = await pa.agregarPatron(id, 'Pérdida en salida')
+    await expect(pa.agregarPatron(id, 'pérdida en salida')).rejects.toThrow(/Ya hay/)
+    await pa.agregarEvento(id, { tipo: 'patron', patron_id: pt, equipo_id: b.pen, minuto: 12, tiempo: '1T', jugador_id: null, ubicacion: { x: 20, y: 50 }, nota: '' })
+    let p = (await pa.obtenerPartido(id))!
+    expect(p.patrones[0]).toMatchObject({ nombre: 'Pérdida en salida' })
+    expect(p.eventos[0]).toMatchObject({ tipo: 'patron', nota: null })
+    expect(p.jugado).toBe(false)
+    await pa.eliminarPatron(id, pt)
+    p = (await pa.obtenerPartido(id))!
+    expect([p.patrones.length, p.eventos.length]).toEqual([0, 0])
+  })
+
   it('guarda alineaciones sin jugadores repetidos', async () => {
     const b = await base()
     const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen })

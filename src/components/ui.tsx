@@ -335,6 +335,14 @@ export function ModalFormulario({
           e.preventDefault()
           onGuardar()
         }}
+        onKeyDown={(e) => {
+          // Enter guarda aunque el foco haya quedado en un botón de opción (ej.: «Atajada»).
+          const t = e.target as HTMLElement
+          if (e.key === 'Enter' && t.tagName === 'BUTTON' && (t as HTMLButtonElement).type === 'button') {
+            e.preventDefault()
+            onGuardar()
+          }
+        }}
       >
         {children}
         <MensajeError>{error}</MensajeError>

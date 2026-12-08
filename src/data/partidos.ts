@@ -77,7 +77,19 @@ export interface EventoCambio extends EventoBase {
   tipo: 'cambio'
   entra_id: Id | null
 }
-export type Evento = EventoRemate | EventoGolEnContra | EventoSituacion | EventoPelotaParada | EventoTarjeta | EventoCambio
+/** Algo que se repite en este partido y se quiere contar (lo crea el entrenador con el «+»). */
+export interface Patron {
+  id: Id
+  nombre: string
+  color: string
+}
+export interface EventoPatron extends EventoBase {
+  tipo: 'patron'
+  patron_id: Id
+  ubicacion: Punto | null
+  nota: string | null
+}
+export type Evento = EventoRemate | EventoGolEnContra | EventoSituacion | EventoPelotaParada | EventoTarjeta | EventoCambio | EventoPatron
 export type TipoEvento = Evento['tipo']
 type SinId<T> = T extends unknown ? Omit<T, 'id'> : never
 export type DatosEvento = SinId<Evento>
@@ -106,6 +118,8 @@ export interface PartidoR {
   notas: string | null
   alineaciones: Record<Id, Alineacion> | null
   eventos: Evento[]
+  /** Patrones propios de este partido. */
+  patrones?: Patron[]
   creado_en: string
 }
 
@@ -138,6 +152,7 @@ export interface Partido extends PartidoListado {
   marcador_auto: boolean
   alineaciones: Record<Id, Alineacion>
   eventos: Evento[]
+  patrones: Patron[]
 }
 
 export interface JugadorPartido {
@@ -273,6 +288,7 @@ export async function obtenerPartido(id: Id): Promise<Partido | null> {
     marcador_auto: !!p.marcador_auto,
     alineaciones: structuredClone(p.alineaciones ?? {}),
     eventos: ordenarEventos(structuredClone(p.eventos ?? [])),
+    patrones: structuredClone(p.patrones ?? []),
   }
 }
 
@@ -547,6 +563,9 @@ function validarEvento(p: PartidoR, d: DatosEvento): DatosEvento {
       if (!base.jugador_id || !base.entra_id) throw new ErrorUsuario('Elegí quién sale y quién entra.')
       if (base.jugador_id === base.entra_id) throw new ErrorUsuario('El que sale y el que entra no pueden ser el mismo.')
       return base
+    case 'patron':
+      if (!(p.patrones ?? []).some((x) => x.id === base.patron_id)) throw new ErrorUsuario('Ese patrón ya no existe en este partido.')
+      return { ...base, ubicacion: base.ubicacion ?? null, nota: opcional(base.nota) }
     default:
       throw new ErrorUsuario('Tipo de evento desconocido.')
   }
@@ -584,6 +603,50 @@ export const NOMBRE_TIPO_EVENTO: Record<TipoEvento, string> = {
   pelota_parada: 'Pelota parada',
   tarjeta: 'Tarjeta',
   cambio: 'Cambio',
+  patron: 'Patrón',
+}
+
+// ============ Patrones del partido ============
+
+const COLORES_PATRON = ['#7c3aed', '#db2777', '#0891b2', '#ea580c', '#65a30d', '#2563eb', '#c026d3', '#0d9488', '#b45309', '#4f46e5']
+
+function validarNombrePatron(p: PartidoR, nombre: string, id?: Id): string {
+  const n = nombre.trim()
+  if (!n) throw new ErrorUsuario('Escribí un nombre para el patrón.')
+  if (n.length > 40) throw new ErrorUsuario('El nombre es muy largo (máximo 40 letras).')
+  if ((p.patrones ?? []).some((x) => x.id !== id && x.nombre.toLowerCase() === n.toLowerCase())) {
+    throw new ErrorUsuario('Ya hay un patrón con ese nombre en este partido.')
+  }
+  return n
+}
+
+export async function agregarPatron(partidoId: Id, nombre: string): Promise<Id> {
+  const p = partidoR(partidoId)
+  if (!p) throw new ErrorUsuario('El partido no existe.')
+  const patrones = p.patrones ?? []
+  const usados = new Set(patrones.map((x) => x.color))
+  const color = COLORES_PATRON.find((c) => !usados.has(c)) ?? COLORES_PATRON[patrones.length % COLORES_PATRON.length]
+  const id = nuevoId()
+  await guardarPartido({ ...p, patrones: [...patrones, { id, nombre: validarNombrePatron(p, nombre), color }] })
+  return id
+}
+
+export async function renombrarPatron(partidoId: Id, patronId: Id, nombre: string): Promise<void> {
+  const p = partidoR(partidoId)
+  if (!p) throw new ErrorUsuario('El partido no existe.')
+  const n = validarNombrePatron(p, nombre, patronId)
+  await guardarPartido({ ...p, patrones: (p.patrones ?? []).map((x) => (x.id === patronId ? { ...x, nombre: n } : x)) })
+}
+
+/** Borra el patrón y las veces que se anotó. */
+export async function eliminarPatron(partidoId: Id, patronId: Id): Promise<void> {
+  const p = partidoR(partidoId)
+  if (!p) throw new ErrorUsuario('El partido no existe.')
+  await guardarPartido({
+    ...p,
+    patrones: (p.patrones ?? []).filter((x) => x.id !== patronId),
+    eventos: (p.eventos ?? []).filter((e) => !(e.tipo === 'patron' && e.patron_id === patronId)),
+  })
 }
 export const NOMBRE_RESULTADO_REMATE: Record<ResultadoRemate, string> = {
   gol: 'Gol',

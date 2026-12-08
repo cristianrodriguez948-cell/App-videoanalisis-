@@ -31,6 +31,9 @@ import { Boton, Campo, Entrada, ModalFormulario, Opciones, Selector } from './ui
 export interface NuevoEvento {
   tipo: TipoEvento
   gol?: boolean
+  /** Equipo ya elegido desde la botonera. */
+  equipo_id?: Id
+  patron_id?: Id
 }
 
 export const ESTILO_TRAMO: Record<TipoTramo, { color: string; estilo: 'punteada' | 'llena'; texto: string }> = {
@@ -70,9 +73,12 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
       ? { jugada: [], pierna: null, habil: null, ubicacion: null, ...evento, origen_ids: origenesDe(evento), minuto: evento.minuto ?? '' }
       : {
           tipo,
-          equipo_id: p.equipo_local_id,
+          equipo_id: nuevo?.equipo_id ?? p.equipo_local_id,
           tiempo: ultimo?.tiempo ?? '1T',
-          minuto: '',
+          // Se propone el minuto del último evento: escribir encima lo reemplaza.
+          minuto: ultimo?.minuto ?? '',
+          patron_id: nuevo?.patron_id ?? null,
+          nota: '',
           jugador_id: '',
           resultado: tipo === 'remate' ? (nuevo?.gol ? 'gol' : '') : 'nada',
           subtipo: 'corner',
@@ -100,13 +106,16 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
 
   // ---- Minuto con el teclado: escribir números en cualquier momento va al minuto ----
   const minutoRef = useRef<HTMLInputElement>(null)
+  const desdeTeclado = useRef(false)
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const el = document.activeElement
       if (!/^\d$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return
       if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
       e.preventDefault()
-      setD((x) => ({ ...x, minuto: `${x.minuto ?? ''}${e.key}`.replace(/^0+(\d)/, '$1').slice(0, 3) }))
+      // El primer número reemplaza el minuto propuesto; los siguientes se escriben en el campo.
+      setD((x) => ({ ...x, minuto: e.key }))
+      desdeTeclado.current = true
       minutoRef.current?.focus()
     }
     window.addEventListener('keydown', f)
@@ -162,7 +171,8 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
     if (r) onCerrar()
   }
 
-  const titulo = esGol && !evento ? 'Gol' : NOMBRE_TIPO_EVENTO[tipo]
+  const patron = tipo === 'patron' ? p.patrones.find((x) => x.id === d.patron_id) : undefined
+  const titulo = patron ? patron.nombre : esGol && !evento ? 'Gol' : NOMBRE_TIPO_EVENTO[tipo]
   const etiquetaJugador: Record<TipoEvento, string> = {
     remate: esGol ? 'Autor del gol' : 'Quién remató',
     gol_en_contra: 'Jugador rival que la metió en contra',
@@ -170,6 +180,7 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
     pelota_parada: 'Quién la ejecutó (opcional)',
     tarjeta: 'Jugador',
     cambio: 'Sale',
+    patron: 'Jugador (opcional)',
   }
   const zonaPP = zonaDe(d.ubicacion as Punto | null)
 
@@ -217,7 +228,13 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
               placeholder="Ej: 23"
               value={String(d.minuto ?? '')}
               onChange={(e) => cambiar({ minuto: e.target.value.replace(/\D/g, '').slice(0, 3) })}
-              onFocus={(e) => e.target.select()}
+              onFocus={(e) => {
+                if (desdeTeclado.current) {
+                  desdeTeclado.current = false
+                  const el = e.target
+                  setTimeout(() => el.setSelectionRange(el.value.length, el.value.length))
+                } else e.target.select()
+              }}
               className="w-24 text-center text-lg font-semibold tabular-nums"
               autoFocus
             />
@@ -358,7 +375,13 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
         />
       )}
 
-      {tipo === 'pelota_parada' && (
+      {tipo === 'patron' && (
+        <Campo etiqueta="Nota (opcional)">
+          {(id) => <Entrada id={id} value={(d.nota as string) ?? ''} onChange={(e) => cambiar({ nota: e.target.value })} placeholder="Ej.: siempre por la banda izquierda" />}
+        </Campo>
+      )}
+
+      {(tipo === 'pelota_parada' || tipo === 'patron') && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-slate-600">Tocá la cancha donde ocurre (opcional)</span>
