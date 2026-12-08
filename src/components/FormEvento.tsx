@@ -18,6 +18,7 @@ import {
   type Pierna,
   type Punto,
   type TipoEvento,
+  type Tiempo,
   type TipoTramo,
   type Tramo,
 } from '../data/partidos'
@@ -34,6 +35,9 @@ export interface NuevoEvento {
   /** Equipo ya elegido desde la botonera. */
   equipo_id?: Id
   patron_id?: Id
+  /** Minuto y tiempo del cronómetro en vivo, si está andando. */
+  minuto?: number
+  tiempo?: Tiempo
 }
 
 export const ESTILO_TRAMO: Record<TipoTramo, { color: string; estilo: 'punteada' | 'llena'; texto: string }> = {
@@ -74,9 +78,9 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
       : {
           tipo,
           equipo_id: nuevo?.equipo_id ?? p.equipo_local_id,
-          tiempo: ultimo?.tiempo ?? '1T',
-          // Se propone el minuto del último evento: escribir encima lo reemplaza.
-          minuto: ultimo?.minuto ?? '',
+          tiempo: nuevo?.tiempo ?? ultimo?.tiempo ?? '1T',
+          // En vivo: el minuto del reloj. Si no, se propone el del último evento. Escribir encima lo reemplaza.
+          minuto: nuevo?.minuto ?? ultimo?.minuto ?? '',
           patron_id: nuevo?.patron_id ?? null,
           nota: '',
           jugador_id: '',
@@ -263,7 +267,10 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
             <span className="text-xs font-medium text-slate-600">Tipo</span>
             <Opciones
               valor={d.subtipo as string}
-              onCambio={(v) => cambiar({ subtipo: v })}
+              onCambio={(v) =>
+                // El saque de arco sale del área chica propia: se marca solo si todavía no se marcó el lugar.
+                cambiar(v === 'saque_arco' && !d.ubicacion ? { subtipo: v, ubicacion: { x: 4, y: 50 } } : { subtipo: v })
+              }
               opciones={Object.entries(NOMBRE_PELOTA_PARADA).map(([valor, texto]) => ({ valor, texto }))}
             />
           </div>

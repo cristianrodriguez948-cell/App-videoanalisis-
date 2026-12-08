@@ -52,6 +52,9 @@ export const METRICAS_FIJAS: Metrica[] = [
   { clave: 'al_arco', nombre: 'Remates al arco', conUbicacion: true },
   { clave: 'situaciones', nombre: 'Situaciones claras', conUbicacion: false },
   { clave: 'pelota_parada', nombre: 'Pelotas paradas', conUbicacion: true },
+  { clave: 'corners', nombre: 'Corners', conUbicacion: true },
+  { clave: 'laterales', nombre: 'Laterales', conUbicacion: true },
+  { clave: 'saques_arco', nombre: 'Saques de arco', conUbicacion: true },
   { clave: 'tarjetas', nombre: 'Tarjetas', conUbicacion: false },
 ]
 
@@ -81,6 +84,12 @@ export function coincide(e: Evento, clave: string, p: Pick<PartidoR, 'patrones'>
       return e.tipo === 'situacion_clara'
     case 'pelota_parada':
       return e.tipo === 'pelota_parada'
+    case 'corners':
+      return e.tipo === 'pelota_parada' && e.subtipo === 'corner'
+    case 'laterales':
+      return e.tipo === 'pelota_parada' && e.subtipo === 'lateral'
+    case 'saques_arco':
+      return e.tipo === 'pelota_parada' && e.subtipo === 'saque_arco'
     case 'tarjetas':
       return e.tipo === 'tarjeta'
   }

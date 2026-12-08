@@ -11,6 +11,7 @@ import {
   type Totales,
   type Zonas,
   type EstadisticasEquipo as Est,
+  type PelotaParadaTipo,
 } from '../data/estadisticas'
 import { useOrden } from '../lib/orden'
 import { Cancha } from './Cancha'
@@ -35,6 +36,8 @@ export const FILAS_CONTADORES: { clave: keyof Contadores; texto: string; favor?:
   { clave: 'situaciones', texto: 'Situaciones claras' },
   { clave: 'pelota_parada', texto: 'Pelotas paradas' },
   { clave: 'corners', texto: 'Corners' },
+  { clave: 'laterales', texto: 'Laterales' },
+  { clave: 'saques_arco', texto: 'Saques de arco' },
   { clave: 'pp_remate', texto: 'Pelota parada que terminó en remate' },
   { clave: 'pp_gol', texto: 'Pelota parada que terminó en gol' },
   { clave: 'amarillas', texto: 'Tarjetas amarillas', favor: 'Propias', contra: 'Del rival' },
@@ -172,6 +175,7 @@ export function EstadisticasEquipo({ equipoId, nombreEquipo = 'El equipo' }: { e
 
           {est.partidos_con_eventos > 0 && <MapaZonas zonas={est.zonas} partidos={est.partidos_con_eventos} modo={modo} />}
           {est.partidos_con_eventos > 0 && est.favor.goles > 0 && <TablaPiernas piernas={est.piernas} />}
+          {est.pelota_parada_tipos.length > 0 && <TablaPelotaParada tipos={est.pelota_parada_tipos} />}
           {est.patrones.length > 0 && <TablaPatrones patrones={est.patrones} />}
 
           {(est.goleadores.length > 0 || est.origenes.length > 0) && (
@@ -446,6 +450,57 @@ export function MapaZonas({ zonas, partidos, modo }: { zonas: { favor: Zonas; co
           {dato !== 'pelota_parada' && total === 0 && ' Para que aparezcan, marcá en la cancha desde dónde se remató.'}
         </p>
       </div>
+    </Tarjeta>
+  )
+}
+
+/** Pelotas paradas de cada tipo y cuántas terminaron en remate o gol. */
+export function TablaPelotaParada({
+  tipos,
+  textoFavor = 'A favor',
+  textoContra = 'En contra',
+}: {
+  tipos: PelotaParadaTipo[]
+  textoFavor?: string
+  textoContra?: string
+}) {
+  const lado = (t: PelotaParadaTipo, l: 'favor' | 'contra') => {
+    const peligro = t[`${l}_remate`] + t[`${l}_gol`]
+    return (
+      <>
+        <Celda className="border-l border-slate-100 text-right font-medium tabular-nums">{t[l]}</Celda>
+        <Celda className="text-right tabular-nums">{t[`${l}_remate`]}</Celda>
+        <Celda className="text-right tabular-nums">{t[`${l}_gol`]}</Celda>
+        <Celda className="text-right tabular-nums text-slate-500">{porcentaje(peligro, t[l])}</Celda>
+      </>
+    )
+  }
+  const col = (texto: string, borde = false) => ({ texto, clase: `text-right ${borde ? 'border-l border-slate-100' : ''}` })
+  return (
+    <Tarjeta>
+      <TituloSeccion>Pelota parada por tipo</TituloSeccion>
+      <Tabla
+        columnas={[
+          'Tipo',
+          col(textoFavor, true),
+          col('Remate'),
+          col('Gol'),
+          col('Peligro'),
+          col(textoContra, true),
+          col('Remate'),
+          col('Gol'),
+          col('Peligro'),
+        ]}
+      >
+        {tipos.map((t) => (
+          <tr key={t.subtipo}>
+            <Celda className="font-medium">{t.nombre}</Celda>
+            {lado(t, 'favor')}
+            {lado(t, 'contra')}
+          </tr>
+        ))}
+      </Tabla>
+      <p className="px-5 py-2.5 text-xs text-slate-500">«Peligro»: qué parte terminó en remate o en gol.</p>
     </Tarjeta>
   )
 }

@@ -3,7 +3,9 @@ import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Cancha, type Linea, type Marca } from '../components/Cancha'
 import { FormEvento, dibujoJugada, type NuevoEvento } from '../components/FormEvento'
-import { TablaContadores } from '../components/EstadisticasEquipo'
+import { useCronometro } from '../lib/cronometro'
+import { BarraEnVivo, BotonEnVivo, momentoEnVivo } from '../components/Cronometro'
+import { TablaContadores, TablaPelotaParada } from '../components/EstadisticasEquipo'
 import {
   Boton,
   BotonIcono,
@@ -26,7 +28,7 @@ import {
   TituloSeccion,
   Vacio,
 } from '../components/ui'
-import { contadoresPartido } from '../data/estadisticas'
+import { contadoresPartido, pelotaParadaPorTipo } from '../data/estadisticas'
 import { metricasDe, porBanda, porTramo } from '../data/patrones'
 import { GraficoBandas, GraficoTramos, SelectorMetrica } from '../components/Graficos'
 import {
@@ -205,6 +207,7 @@ const CLASE_TECLA =
 /** Botonera para anotar: una por equipo, cada tecla abre el evento con el equipo ya elegido. */
 function Botonera({ p, onElegir }: { p: Partido; onElegir: (ev: NuevoEvento) => void }) {
   const [nuevoPatron, setNuevoPatron] = useState(false)
+  const enVivo = !!useCronometro(p.id).c
   const [editando, setEditando] = useState(false)
   const cuenta = (eq: Id, patronId: Id) => p.eventos.filter((e) => e.tipo === 'patron' && e.patron_id === patronId && e.equipo_id === eq).length
 
@@ -269,7 +272,11 @@ function Botonera({ p, onElegir }: { p: Partido; onElegir: (ev: NuevoEvento) => 
         })}
       </div>
       <div className="flex items-center justify-between px-1 text-xs text-slate-500">
-        <span>Tocá una tecla, escribí el minuto y apretá Enter para guardar.</span>
+        <span>
+          {enVivo
+            ? 'Tocá una tecla: el minuto lo pone el reloj. Apretá Enter para guardar.'
+            : 'Tocá una tecla, escribí el minuto y apretá Enter para guardar.'}
+        </span>
         {p.patrones.length > 0 && (
           <button type="button" className="inline-flex items-center gap-1 hover:text-slate-800" onClick={() => setEditando(true)}>
             <Settings2 size={13} /> Editar patrones de este partido
@@ -363,7 +370,11 @@ function Eventos({ p }: { p: Partido }) {
 
   return (
     <>
-      <Botonera p={p} onElegir={(ev) => setForm({ nuevo: ev })} />
+      <div className="mb-3 flex justify-end">
+        <BotonEnVivo partidoId={p.id} />
+      </div>
+      <BarraEnVivo partidoId={p.id} />
+      <Botonera p={p} onElegir={(ev) => setForm({ nuevo: { ...ev, ...momentoEnVivo(p.id) } })} />
 
       {!p.eventos.length ? (
         <Tarjeta>
@@ -752,6 +763,9 @@ function Resumen({ p }: { p: Partido }) {
         <TablaContadores favor={favor} contra={contra} partidos={1} modo="total" textoFavor={p.local_nombre} textoContra={p.visitante_nombre} />
       </Tarjeta>
       <CuandoYDondePartido p={p} />
+      {pelotaParadaPorTipo([p], p.equipo_local_id).length > 0 && (
+        <TablaPelotaParada tipos={pelotaParadaPorTipo([p], p.equipo_local_id)} textoFavor={p.local_nombre} textoContra={p.visitante_nombre} />
+      )}
 
       {p.patrones.length > 0 && (
         <Tarjeta>

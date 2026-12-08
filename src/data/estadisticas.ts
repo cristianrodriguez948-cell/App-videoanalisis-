@@ -3,7 +3,12 @@
  * así cualquier corrección en un partido se refleja enseguida.
  */
 import { almacen } from '../db/almacen'
-import { aListado, esJugado, origenesDe, ordenPartidos, todosLosPartidos, type Evento, type PartidoListado, type PartidoR } from './partidos'
+import {
+  NOMBRE_PELOTA_PARADA,
+  type SubtipoPelotaParada,
+  aListado,
+  esJugado, origenesDe, ordenPartidos, todosLosPartidos, type Evento, type PartidoListado, type PartidoR,
+} from './partidos'
 import type { Id } from './tipos'
 import { conteoZonas, zonaDe } from '../lib/zonas'
 import { BANDAS, TRAMOS, metricasDe, patronesAcumulados, porTramo, porBanda, type Metrica, type PatronAcumulado } from './patrones'
@@ -74,6 +79,8 @@ export interface Contadores {
   situaciones: number
   pelota_parada: number
   corners: number
+  laterales: number
+  saques_arco: number
   pp_remate: number
   pp_gol: number
   amarillas: number
@@ -93,6 +100,8 @@ export function contadoresVacios(): Contadores {
     situaciones: 0,
     pelota_parada: 0,
     corners: 0,
+    laterales: 0,
+    saques_arco: 0,
     pp_remate: 0,
     pp_gol: 0,
     amarillas: 0,
@@ -125,6 +134,8 @@ export function contar(c: Contadores, e: Evento) {
     case 'pelota_parada':
       c.pelota_parada++
       if (e.subtipo === 'corner') c.corners++
+      if (e.subtipo === 'lateral') c.laterales++
+      if (e.subtipo === 'saque_arco') c.saques_arco++
       if (e.resultado === 'remate') c.pp_remate++
       if (e.resultado === 'gol') c.pp_gol++
       break
@@ -174,6 +185,56 @@ function sumarGoleadores(mapa: Map<Id, Goleador>, p: PartidoR, soloEquipo?: Id) 
 }
 
 const ordenGoleadores = (x: Goleador, y: Goleador) => y.goles - x.goles || y.asistencias - x.asistencias || comparar(x.nombre, y.nombre)
+
+// ============ Pelota parada por tipo ============
+
+const PLURAL_PP: Record<SubtipoPelotaParada, string> = {
+  corner: 'corners',
+  falta_lateral: 'faltas laterales',
+  falta_frontal: 'faltas frontales',
+  falta_lejana: 'faltas lejanas',
+  lateral: 'laterales',
+  saque_arco: 'saques de arco',
+}
+
+export interface PelotaParadaTipo {
+  subtipo: SubtipoPelotaParada
+  nombre: string
+  favor: number
+  favor_remate: number
+  favor_gol: number
+  contra: number
+  contra_remate: number
+  contra_gol: number
+}
+
+/** Cuántas pelotas paradas de cada tipo hubo y cuántas terminaron en remate o gol (solo los tipos que aparecieron). */
+export function pelotaParadaPorTipo(partidos: Pick<PartidoR, 'eventos'>[], equipoId: Id): PelotaParadaTipo[] {
+  const filas = (Object.keys(NOMBRE_PELOTA_PARADA) as SubtipoPelotaParada[]).map(
+    (subtipo): PelotaParadaTipo => ({
+      subtipo,
+      nombre: NOMBRE_PELOTA_PARADA[subtipo],
+      favor: 0,
+      favor_remate: 0,
+      favor_gol: 0,
+      contra: 0,
+      contra_remate: 0,
+      contra_gol: 0,
+    }),
+  )
+  for (const p of partidos) {
+    for (const e of p.eventos ?? []) {
+      if (e.tipo !== 'pelota_parada') continue
+      const f = filas.find((x) => x.subtipo === e.subtipo)
+      if (!f) continue
+      const lado = e.equipo_id === equipoId ? 'favor' : 'contra'
+      f[lado]++
+      if (e.resultado === 'remate') f[`${lado}_remate`]++
+      if (e.resultado === 'gol') f[`${lado}_gol`]++
+    }
+  }
+  return filas.filter((f) => f.favor + f.contra > 0)
+}
 
 /** Conteos por zona (índice 1 a 18). Cada equipo, mirado atacando hacia la derecha. */
 export interface Zonas {
@@ -393,6 +454,7 @@ export interface EstadisticasEquipo {
   metricas: Metrica[]
   patrones: PatronAcumulado[]
   avisos: Aviso[]
+  pelota_parada_tipos: PelotaParadaTipo[]
 }
 
 export function filtrarPartidosEquipo(equipoId: Id, f: FiltroEquipo): PartidoR[] {
@@ -468,7 +530,16 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
     base: lista.filter((p) => esJugado(p) && p.eventos?.length),
     metricas: metricasDe(lista),
     patrones: patronesAcumulados(lista, equipoId),
-    avisos: avisosEquipo(equipoId, lista, partidos, { local, visitante, favor, contra, zonas, goleadores: [...goleadores.values()], origenes: [...origenes.values()] }),
+    avisos: avisosEquipo(equipoId, lista, partidos, {
+      local,
+      visitante,
+      favor,
+      contra,
+      zonas,
+      goleadores: [...goleadores.values()],
+      origenes: [...origenes.values()],
+    }),
+    pelota_parada_tipos: pelotaParadaPorTipo(lista, equipoId),
   }
 }
 
@@ -588,8 +659,28 @@ function avisosEquipo(
   }
 
   // Pelota parada
-  if (d.contra.pp_gol >= 2) avisos.push({ tono: 'alerta', texto: `Le hicieron ${d.contra.pp_gol} goles en jugadas de pelota parada.` })
-  if (d.favor.pp_gol >= 2) avisos.push({ tono: 'bueno', texto: `Hizo ${d.favor.pp_gol} goles en jugadas de pelota parada.` })
+  const tiposPP = pelotaParadaPorTipo(conEventos, equipoId)
+  const deDonde = (lado: 'favor' | 'contra') => {
+    const top = [...tiposPP].sort((x, y) => y[`${lado}_gol`] - x[`${lado}_gol`])[0]
+    return top && top[`${lado}_gol`] >= 2 ? ` (${top[`${lado}_gol`]} de ${top.nombre.toLowerCase()})` : ''
+  }
+  if (d.contra.pp_gol >= 2) avisos.push({ tono: 'alerta', texto: `Le hicieron ${d.contra.pp_gol} goles en jugadas de pelota parada${deDonde('contra')}.` })
+  if (d.favor.pp_gol >= 2) avisos.push({ tono: 'bueno', texto: `Hizo ${d.favor.pp_gol} goles en jugadas de pelota parada${deDonde('favor')}.` })
+  // Un tipo de pelota parada que seguido termina en remate o gol
+  for (const t of tiposPP) {
+    for (const lado of ['contra', 'favor'] as const) {
+      const peligro = t[`${lado}_remate`] + t[`${lado}_gol`]
+      if (t[lado] >= 4 && pct(peligro, t[lado]) >= 50) {
+        avisos.push({
+          tono: lado === 'contra' ? 'alerta' : 'bueno',
+          texto:
+            lado === 'contra'
+              ? `${peligro} de ${t[lado]} ${PLURAL_PP[t.subtipo]} del rival terminaron en remate o gol.`
+              : `${peligro} de sus ${t[lado]} ${PLURAL_PP[t.subtipo]} terminaron en remate o gol.`,
+        })
+      }
+    }
+  }
 
   // Dependencia de un goleador
   const golesPropios = d.goleadores.reduce((a, g) => a + g.goles, 0)

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { iniciarAlmacen, persistenciaEnMemoria } from '../db/almacen'
 import { FILTRO_VACIO, estadisticasEquipo } from './estadisticas'
 import * as pa from './partidos'
-import { bandaDe, tramoDe } from './patrones'
+import { bandaDe, porTramo, tramoDe } from './patrones'
 import * as repo from './repo'
 
 beforeEach(async () => {
@@ -58,5 +58,36 @@ describe('lo que se repite', () => {
 
     const ultimos = await estadisticasEquipo(nac, { ...FILTRO_VACIO, ultimos: 2 })
     expect(ultimos.partidos.map((p) => p.fecha)).toEqual(['2026-09-03', '2026-09-02'])
+  })
+})
+
+describe('pelota parada por tipo (laterales y saques de arco)', () => {
+  it('cuenta laterales y saques de arco, los separa por tipo y avisa si el rival saca peligro', async () => {
+    const t = await repo.crearTemporada({ nombre: '2026', anio: 2026 })
+    const nac = await repo.crearEquipo({ nombre: 'Nacional' })
+    const pen = await repo.crearEquipo({ nombre: 'Peñarol' })
+    const c = await repo.crearCampeonato({ temporada_id: t, nombre: 'Clausura', tipo: 'liga', equipo_ids: [nac, pen] })
+    const id = await pa.crearPartido({ campeonato_id: c, fecha: '2026-09-01', equipo_local_id: nac, equipo_visitante_id: pen, marcador_auto: true })
+    const pp = (equipo_id: string, subtipo: pa.SubtipoPelotaParada, resultado: pa.ResultadoPelotaParada, minuto: number) =>
+      pa.agregarEvento(id, { tipo: 'pelota_parada', equipo_id, minuto, tiempo: '1T', jugador_id: null, subtipo, resultado, ubicacion: { x: 90, y: 2 } })
+    // El rival: 4 laterales, 3 terminan en remate
+    await pp(pen, 'lateral', 'remate', 5)
+    await pp(pen, 'lateral', 'remate', 10)
+    await pp(pen, 'lateral', 'remate', 20)
+    await pp(pen, 'lateral', 'nada', 25)
+    // Nacional: 2 saques de arco
+    await pp(nac, 'saque_arco', 'nada', 30)
+    await pp(nac, 'saque_arco', 'nada', 31)
+
+    const est = await estadisticasEquipo(nac, FILTRO_VACIO)
+    expect(est.contra.laterales).toBe(4)
+    expect(est.favor.saques_arco).toBe(2)
+    const lat = est.pelota_parada_tipos.find((x) => x.subtipo === 'lateral')!
+    expect(lat).toMatchObject({ contra: 4, contra_remate: 3, favor: 0 })
+    expect(est.pelota_parada_tipos.map((x) => x.subtipo)).toEqual(['lateral', 'saque_arco'])
+    expect(est.avisos.map((a) => a.texto)).toContain('3 de 4 laterales del rival terminaron en remate o gol.')
+    expect(est.metricas.map((m) => m.clave)).toEqual(expect.arrayContaining(['laterales', 'saques_arco']))
+    expect(porTramo(est.base, nac, 'laterales').contra).toEqual([2, 2, 0, 0, 0, 0])
+    expect(porTramo(est.base, nac, 'saques_arco').favor).toEqual([0, 0, 2, 0, 0, 0])
   })
 })

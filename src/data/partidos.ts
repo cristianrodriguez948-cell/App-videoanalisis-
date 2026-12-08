@@ -26,7 +26,7 @@ export interface Tramo {
   /** Quién hace el pase, conduce o remata. */
   jugador_id: Id | null
 }
-export type SubtipoPelotaParada = 'corner' | 'falta_lateral' | 'falta_frontal' | 'falta_lejana'
+export type SubtipoPelotaParada = 'corner' | 'falta_lateral' | 'falta_frontal' | 'falta_lejana' | 'lateral' | 'saque_arco'
 export type ResultadoPelotaParada = 'nada' | 'remate' | 'gol'
 export type ColorTarjeta = 'amarilla' | 'roja'
 
@@ -668,6 +668,8 @@ export const NOMBRE_PELOTA_PARADA: Record<SubtipoPelotaParada, string> = {
   falta_lateral: 'Falta lateral',
   falta_frontal: 'Falta frontal',
   falta_lejana: 'Falta lejana',
+  lateral: 'Lateral',
+  saque_arco: 'Saque de arco',
 }
 export const NOMBRE_RESULTADO_PP: Record<ResultadoPelotaParada, string> = {
   nada: 'No pasó nada',
