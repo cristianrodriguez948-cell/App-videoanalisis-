@@ -199,17 +199,37 @@ export function Escudo({ nombre, color, grande }: { nombre: string; color?: stri
 
 // ---------- Tablas ----------
 
-export function Tabla({ columnas, children }: { columnas: (string | { texto: string; clase?: string })[]; children: ReactNode }) {
+export interface Columna {
+  texto: string
+  clase?: string
+  /** Si se pasa, el encabezado se puede tocar para ordenar. */
+  onOrdenar?: () => void
+  orden?: 'asc' | 'desc' | null
+}
+
+export function Tabla({ columnas, children }: { columnas: (string | Columna)[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
             {columnas.map((c, i) => {
-              const col = typeof c === 'string' ? { texto: c } : c
+              const col: Columna = typeof c === 'string' ? { texto: c } : c
               return (
-                <th key={i} className={cx('px-5 py-2.5 font-medium', col.clase)}>
-                  {col.texto}
+                <th key={i} className={cx('px-5 py-2.5 font-medium', col.clase)} aria-sort={col.orden === 'asc' ? 'ascending' : col.orden === 'desc' ? 'descending' : undefined}>
+                  {col.onOrdenar ? (
+                    <button
+                      type="button"
+                      onClick={col.onOrdenar}
+                      className={cx('inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-900', col.orden && 'text-slate-900')}
+                      title="Ordenar"
+                    >
+                      {col.texto}
+                      <span className={cx('text-[10px]', !col.orden && 'opacity-30')}>{col.orden === 'asc' ? '▲' : col.orden === 'desc' ? '▼' : '▲▼'}</span>
+                    </button>
+                  ) : (
+                    col.texto
+                  )}
                 </th>
               )
             })}

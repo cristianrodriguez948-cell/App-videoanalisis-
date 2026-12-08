@@ -5,6 +5,7 @@
 import { almacen } from '../db/almacen'
 import { aListado, esJugado, ordenPartidos, todosLosPartidos, type Evento, type PartidoListado, type PartidoR } from './partidos'
 import type { Id } from './tipos'
+import { conteoZonas, zonaDe } from '../lib/zonas'
 
 const a = () => almacen()
 const comparar = (x: string, y: string) => x.localeCompare(y, 'es', { sensitivity: 'base' })
@@ -68,6 +69,7 @@ export interface Contadores {
   remates_al_arco: number
   atajadas: number
   desviados: number
+  afuera: number
   situaciones: number
   pelota_parada: number
   corners: number
@@ -86,6 +88,7 @@ export function contadoresVacios(): Contadores {
     remates_al_arco: 0,
     atajadas: 0,
     desviados: 0,
+    afuera: 0,
     situaciones: 0,
     pelota_parada: 0,
     corners: 0,
@@ -103,6 +106,7 @@ export function contar(c: Contadores, e: Evento) {
       if (e.resultado === 'gol' || e.resultado === 'atajada') c.remates_al_arco++
       if (e.resultado === 'atajada') c.atajadas++
       if (e.resultado === 'desviada') c.desviados++
+      if (e.resultado === 'afuera') c.afuera++
       if (e.resultado === 'gol') {
         c.goles++
         if (e.tiempo === '1T') c.goles_1t++
@@ -169,6 +173,46 @@ function sumarGoleadores(mapa: Map<Id, Goleador>, p: PartidoR, soloEquipo?: Id) 
 }
 
 const ordenGoleadores = (x: Goleador, y: Goleador) => y.goles - x.goles || y.asistencias - x.asistencias || comparar(x.nombre, y.nombre)
+
+/** Conteos por zona (índice 1 a 18). Cada equipo, mirado atacando hacia la derecha. */
+export interface Zonas {
+  remates: number[]
+  al_arco: number[]
+  goles: number[]
+  pelota_parada: number[]
+}
+export const zonasVacias = (): Zonas => ({ remates: conteoZonas(), al_arco: conteoZonas(), goles: conteoZonas(), pelota_parada: conteoZonas() })
+
+export function contarZona(z: Zonas, e: Evento) {
+  if (e.tipo === 'remate') {
+    const n = zonaDe(e.ubicacion)
+    if (!n) return
+    z.remates[n]++
+    if (e.resultado === 'gol' || e.resultado === 'atajada') z.al_arco[n]++
+    if (e.resultado === 'gol') z.goles[n]++
+  } else if (e.tipo === 'pelota_parada') {
+    const n = zonaDe(e.ubicacion)
+    if (n) z.pelota_parada[n]++
+  }
+}
+
+/** Goles propios (no en contra) según con qué le pegó. */
+export interface Piernas {
+  derecha: number
+  izquierda: number
+  cabeza: number
+  otra: number
+  sin_indicar: number
+  habil: number
+  inhabil: number
+}
+const piernasVacias = (): Piernas => ({ derecha: 0, izquierda: 0, cabeza: 0, otra: 0, sin_indicar: 0, habil: 0, inhabil: 0 })
+
+function contarPierna(pi: Piernas, e: Evento) {
+  if (e.tipo !== 'remate' || e.resultado !== 'gol') return
+  pi[e.pierna ?? 'sin_indicar']++
+  if (e.habil) pi[e.habil]++
+}
 
 export interface GolesPorOrigen {
   origen: string
@@ -336,6 +380,8 @@ export interface EstadisticasEquipo {
   contra: Contadores
   goleadores: Goleador[]
   origenes: GolesPorOrigen[]
+  zonas: { favor: Zonas; contra: Zonas }
+  piernas: Piernas
 }
 
 export function filtrarPartidosEquipo(equipoId: Id, f: FiltroEquipo): PartidoR[] {
@@ -358,6 +404,8 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
   const contra = contadoresVacios()
   const goleadores = new Map<Id, Goleador>()
   const origenes = new Map<string, GolesPorOrigen>()
+  const zonas = { favor: zonasVacias(), contra: zonasVacias() }
+  const piernas = piernasVacias()
   let conEventos = 0
 
   const partidos = lista.map((p): PartidoDeEquipo => {
@@ -377,7 +425,12 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
     sumar(esLocal ? local : visitante, gf, gc)
     if (p.eventos?.length) {
       conEventos++
-      for (const e of p.eventos) contar(e.equipo_id === equipoId ? favor : contra, e)
+      for (const e of p.eventos) {
+        const propio = e.equipo_id === equipoId
+        contar(propio ? favor : contra, e)
+        contarZona(propio ? zonas.favor : zonas.contra, e)
+        if (propio) contarPierna(piernas, e)
+      }
       sumarGoleadores(goleadores, p, equipoId)
       sumarOrigenes(origenes, p, equipoId)
     }
@@ -394,5 +447,7 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
     contra,
     goleadores: [...goleadores.values()].sort(ordenGoleadores),
     origenes: [...origenes.values()].sort((x, y) => y.favor + y.contra - (x.favor + x.contra)),
+    zonas,
+    piernas,
   }
 }

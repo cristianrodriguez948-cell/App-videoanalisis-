@@ -14,7 +14,18 @@ export interface Punto {
   x: number
   y: number
 }
-export type ResultadoRemate = 'gol' | 'atajada' | 'desviada'
+export type ResultadoRemate = 'gol' | 'atajada' | 'desviada' | 'afuera'
+export type Pierna = 'derecha' | 'izquierda' | 'cabeza' | 'otra'
+export type Habilidad = 'habil' | 'inhabil'
+/** Un tramo de la jugada dibujada: pase (punteada), conducción (línea llena) o remate (roja). */
+export type TipoTramo = 'pase' | 'conduccion' | 'remate'
+export interface Tramo {
+  tipo: TipoTramo
+  desde: Punto
+  hasta: Punto
+  /** Quién hace el pase, conduce o remata. */
+  jugador_id: Id | null
+}
 export type SubtipoPelotaParada = 'corner' | 'falta_lateral' | 'falta_frontal' | 'falta_lejana'
 export type ResultadoPelotaParada = 'nada' | 'remate' | 'gol'
 export type ColorTarjeta = 'amarilla' | 'roja'
@@ -31,10 +42,12 @@ interface EventoBase {
 export interface EventoRemate extends EventoBase {
   tipo: 'remate'
   resultado: ResultadoRemate
+  /** Desde dónde remató (de acá sale la zona). */
   ubicacion: Punto | null
-  recuperacion: Punto | null
-  /** Solo goles: dónde empezó la jugada. */
-  inicio: Punto | null
+  /** La jugada dibujada en la cancha (opcional). */
+  jugada: Tramo[]
+  pierna: Pierna | null
+  habil: Habilidad | null
   origen_id: Id | null
   asistencia_id: Id | null
 }
@@ -50,6 +63,8 @@ export interface EventoPelotaParada extends EventoBase {
   tipo: 'pelota_parada'
   subtipo: SubtipoPelotaParada
   resultado: ResultadoPelotaParada
+  /** Dónde ocurre (de acá sale la zona). */
+  ubicacion: Punto | null
 }
 export interface EventoTarjeta extends EventoBase {
   tipo: 'tarjeta'
@@ -124,6 +139,7 @@ export interface JugadorPartido {
   nombre: string
   apellido: string
   numero: number | null
+  pie: 'derecho' | 'izquierdo' | 'ambidiestro' | null
 }
 
 // ============ Acceso a datos ============
@@ -134,6 +150,7 @@ interface Nombrado {
   apellido?: string
   color?: string | null
   anio?: number
+  pie?: JugadorPartido['pie']
 }
 interface CampeonatoMin {
   id: Id
@@ -181,6 +198,7 @@ export function jugadoresEnPartido(p: PartidoR): Id[] {
   for (const e of p.eventos ?? []) {
     if (e.jugador_id) ids.add(e.jugador_id)
     if (e.tipo === 'remate' && e.asistencia_id) ids.add(e.asistencia_id)
+    if (e.tipo === 'remate') for (const t of e.jugada ?? []) if (t.jugador_id) ids.add(t.jugador_id)
     if (e.tipo === 'cambio' && e.entra_id) ids.add(e.entra_id)
   }
   return [...ids]
@@ -287,14 +305,15 @@ export async function jugadoresParaPartido(partidoId: Id, equipoId: Id): Promise
   for (const e of p.eventos ?? []) {
     const propio = e.tipo === 'gol_en_contra' ? e.equipo_id !== equipoId : e.equipo_id === equipoId
     if (!propio) continue
-    for (const j of [e.jugador_id, e.tipo === 'remate' ? e.asistencia_id : null, e.tipo === 'cambio' ? e.entra_id : null]) {
+    const enJugada = e.tipo === 'remate' ? (e.jugada ?? []).map((t) => t.jugador_id) : []
+    for (const j of [e.jugador_id, e.tipo === 'remate' ? e.asistencia_id : null, e.tipo === 'cambio' ? e.entra_id : null, ...enJugada]) {
       if (j && !numeros.has(j)) numeros.set(j, null)
     }
   }
   return [...numeros.entries()]
     .map(([jugador_id, numero]) => {
       const j = a().fila<Nombrado>('jugadores', jugador_id)
-      return { jugador_id, numero, nombre: j?.nombre ?? '?', apellido: j?.apellido ?? '' }
+      return { jugador_id, numero, nombre: j?.nombre ?? '?', apellido: j?.apellido ?? '', pie: j?.pie ?? null }
     })
     .sort((x, y) => (x.numero ?? 999) - (y.numero ?? 999) || comparar(x.apellido, y.apellido))
 }
@@ -447,23 +466,32 @@ function validarEvento(p: PartidoR, d: DatosEvento): DatosEvento {
   const base = { ...d, minuto, jugador_id: d.jugador_id || null }
   switch (base.tipo) {
     case 'remate':
-      if (!['gol', 'atajada', 'desviada'].includes(base.resultado)) throw new ErrorUsuario('Elegí el resultado del remate.')
+    {
+      if (!['gol', 'atajada', 'desviada', 'afuera'].includes(base.resultado)) throw new ErrorUsuario('Elegí el resultado del remate.')
       if (base.asistencia_id && base.asistencia_id === base.jugador_id) {
         throw new ErrorUsuario('El que asiste no puede ser el mismo que remata.')
       }
+      const jugada = (base.jugada ?? []).map((t) => ({ ...t, jugador_id: t.jugador_id || null }))
+      // El lugar del remate es donde empieza la línea roja (si se dibujó).
+      const tramoRemate = jugada.find((t) => t.tipo === 'remate')
+      const { recuperacion: _r, inicio: _i, ...resto } = base as typeof base & { recuperacion?: unknown; inicio?: unknown }
       return {
-        ...base,
+        ...resto,
+        jugada,
+        ubicacion: tramoRemate?.desde ?? base.ubicacion ?? null,
+        pierna: base.pierna || null,
+        habil: base.pierna === 'derecha' || base.pierna === 'izquierda' ? base.habil || null : null,
         origen_id: base.origen_id || null,
         asistencia_id: base.resultado === 'gol' ? base.asistencia_id || null : null,
-        inicio: base.resultado === 'gol' ? base.inicio ?? null : null,
       }
+    }
     case 'gol_en_contra':
     case 'situacion_clara':
       return { ...base, origen_id: base.origen_id || null }
     case 'pelota_parada':
       if (!base.subtipo) throw new ErrorUsuario('Elegí el tipo de pelota parada.')
       if (!['nada', 'remate', 'gol'].includes(base.resultado)) throw new ErrorUsuario('Elegí cómo terminó la jugada.')
-      return base
+      return { ...base, ubicacion: base.ubicacion ?? null }
     case 'tarjeta':
       if (!base.jugador_id) throw new ErrorUsuario('Elegí el jugador.')
       return base
@@ -509,7 +537,21 @@ export const NOMBRE_TIPO_EVENTO: Record<TipoEvento, string> = {
   tarjeta: 'Tarjeta',
   cambio: 'Cambio',
 }
-export const NOMBRE_RESULTADO_REMATE: Record<ResultadoRemate, string> = { gol: 'Gol', atajada: 'Atajada', desviada: 'Desviada' }
+export const NOMBRE_RESULTADO_REMATE: Record<ResultadoRemate, string> = {
+  gol: 'Gol',
+  atajada: 'Atajada',
+  desviada: 'Desviada',
+  afuera: 'Afuera',
+}
+export const NOMBRE_PIERNA: Record<Pierna, string> = { derecha: 'Derecha', izquierda: 'Izquierda', cabeza: 'Cabeza', otra: 'Otra' }
+export const NOMBRE_HABIL: Record<Habilidad, string> = { habil: 'Pierna hábil', inhabil: 'Pierna inhábil' }
+
+/** Hábil o inhábil según el pie del jugador (si está cargado en su ficha). */
+export function habilidadSegunPie(pie: JugadorPartido['pie'], pierna: Pierna | null): Habilidad | null {
+  if (!pie || (pierna !== 'derecha' && pierna !== 'izquierda')) return null
+  if (pie === 'ambidiestro') return 'habil'
+  return (pie === 'derecho') === (pierna === 'derecha') ? 'habil' : 'inhabil'
+}
 export const NOMBRE_PELOTA_PARADA: Record<SubtipoPelotaParada, string> = {
   corner: 'Corner',
   falta_lateral: 'Falta lateral',

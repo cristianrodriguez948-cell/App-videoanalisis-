@@ -1,6 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { FILTRO_VACIO, estadisticasEquipo, opcionesFiltroEquipo, type Contadores, type FiltroEquipo, type Totales } from '../data/estadisticas'
+import {
+  FILTRO_VACIO,
+  estadisticasEquipo,
+  opcionesFiltroEquipo,
+  type Contadores,
+  type FiltroEquipo,
+  type Piernas,
+  type PartidoDeEquipo,
+  type Totales,
+  type Zonas,
+} from '../data/estadisticas'
+import { useOrden } from '../lib/orden'
+import { Cancha } from './Cancha'
 import type { Id } from '../data/tipos'
 import { useDatos } from '../lib/datos'
 import { formatoFecha } from '../lib/futbol'
@@ -16,6 +28,7 @@ export const FILAS_CONTADORES: { clave: keyof Contadores; texto: string; favor?:
   { clave: 'remates_al_arco', texto: 'Remates al arco' },
   { clave: 'atajadas', texto: 'Remates atajados' },
   { clave: 'desviados', texto: 'Remates desviados' },
+  { clave: 'afuera', texto: 'Remates afuera' },
   { clave: 'situaciones', texto: 'Situaciones claras' },
   { clave: 'pelota_parada', texto: 'Pelotas paradas' },
   { clave: 'corners', texto: 'Corners' },
@@ -139,6 +152,9 @@ export function EstadisticasEquipo({ equipoId }: { equipoId: Id }) {
             )}
           </Tarjeta>
 
+          {est.partidos_con_eventos > 0 && <MapaZonas zonas={est.zonas} partidos={est.partidos_con_eventos} modo={modo} />}
+          {est.partidos_con_eventos > 0 && est.favor.goles > 0 && <TablaPiernas piernas={est.piernas} />}
+
           {(est.goleadores.length > 0 || est.origenes.length > 0) && (
             <div className="grid gap-6 lg:grid-cols-2">
               {est.goleadores.length > 0 && (
@@ -176,35 +192,7 @@ export function EstadisticasEquipo({ equipoId }: { equipoId: Id }) {
             </div>
           )}
 
-          <Tarjeta>
-            <TituloSeccion>Partidos ({est.partidos.length})</TituloSeccion>
-            <Tabla columnas={['Fecha', 'Campeonato', '', 'Rival', { texto: 'Resultado', clase: 'text-center' }, 'Técnico']}>
-              {est.partidos.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50">
-                  <Celda className="whitespace-nowrap text-slate-500">
-                    {formatoFecha(p.fecha)}
-                    {p.jornada !== null && <span className="ml-1 text-xs text-slate-400">· F{p.jornada}</span>}
-                  </Celda>
-                  <Celda className="text-slate-600">{p.campeonato_nombre}</Celda>
-                  <Celda>
-                    <span className="text-xs font-medium text-slate-500" title={p.condicion === 'local' ? 'Local' : 'Visitante'}>
-                      {p.condicion === 'local' ? 'L' : 'V'}
-                    </span>
-                  </Celda>
-                  <Celda>
-                    <Link to={`/partidos/${p.id}`} className="flex items-center gap-2 font-medium text-slate-800 hover:underline">
-                      <Escudo nombre={p.rival_nombre} color={p.rival_color} />
-                      {p.rival_nombre}
-                    </Link>
-                  </Celda>
-                  <Celda className="text-center">
-                    <Resultado r={p.resultado} gf={p.gf} gc={p.gc} />
-                  </Celda>
-                  <Celda className="text-slate-600">{p.tecnico_nombre ?? '—'}</Celda>
-                </tr>
-              ))}
-            </Tabla>
-          </Tarjeta>
+          <TablaPartidos partidos={est.partidos} />
         </>
       )}
     </div>
@@ -333,5 +321,155 @@ export function TablaContadores({
         <Celda className="text-right tabular-nums text-slate-600">{porcentaje(contra.goles, contra.remates)}</Celda>
       </tr>
     </Tabla>
+  )
+}
+
+function TablaPartidos({ partidos }: { partidos: PartidoDeEquipo[] }) {
+  const puntos = (p: PartidoDeEquipo) => (p.resultado === null ? null : (p.resultado === 'G' ? 3 : p.resultado === 'E' ? 1 : 0) * 1000 + ((p.gf ?? 0) - (p.gc ?? 0)) * 10 + (p.gf ?? 0))
+  const { ordenadas, columna } = useOrden(
+    partidos,
+    {
+      fecha: (p) => p.fecha ?? (p.jornada !== null ? `0000-${String(p.jornada).padStart(2, '0')}` : null),
+      campeonato: (p) => p.campeonato_nombre,
+      condicion: (p) => p.condicion,
+      rival: (p) => p.rival_nombre,
+      resultado: puntos,
+      tecnico: (p) => p.tecnico_nombre,
+    },
+    { clave: 'fecha', desc: true },
+  )
+  return (
+    <Tarjeta>
+      <TituloSeccion>Partidos ({partidos.length})</TituloSeccion>
+      <p className="px-5 pt-2 text-xs text-slate-400">Tocá el nombre de una columna para ordenar.</p>
+      <Tabla
+        columnas={[
+          { texto: 'Fecha', ...columna('fecha') },
+          { texto: 'Campeonato', ...columna('campeonato') },
+          { texto: 'L/V', ...columna('condicion') },
+          { texto: 'Rival', ...columna('rival') },
+          { texto: 'Resultado', clase: 'text-center', ...columna('resultado') },
+          { texto: 'Técnico', ...columna('tecnico') },
+        ]}
+      >
+        {ordenadas.map((p) => (
+          <tr key={p.id} className="hover:bg-slate-50">
+            <Celda className="whitespace-nowrap text-slate-500">
+              {formatoFecha(p.fecha)}
+              {p.jornada !== null && <span className="ml-1 text-xs text-slate-400">· F{p.jornada}</span>}
+            </Celda>
+            <Celda className="text-slate-600">{p.campeonato_nombre}</Celda>
+            <Celda>
+              <span className="text-xs font-medium text-slate-500" title={p.condicion === 'local' ? 'Local' : 'Visitante'}>
+                {p.condicion === 'local' ? 'L' : 'V'}
+              </span>
+            </Celda>
+            <Celda>
+              <Link to={`/partidos/${p.id}`} className="flex items-center gap-2 font-medium text-slate-800 hover:underline">
+                <Escudo nombre={p.rival_nombre} color={p.rival_color} />
+                {p.rival_nombre}
+              </Link>
+            </Celda>
+            <Celda className="text-center">
+              <Resultado r={p.resultado} gf={p.gf} gc={p.gc} />
+            </Celda>
+            <Celda className="text-slate-600">{p.tecnico_nombre ?? '—'}</Celda>
+          </tr>
+        ))}
+      </Tabla>
+    </Tarjeta>
+  )
+}
+
+const DATOS_ZONA: { valor: keyof Zonas; texto: string }[] = [
+  { valor: 'remates', texto: 'Remates' },
+  { valor: 'al_arco', texto: 'Al arco' },
+  { valor: 'goles', texto: 'Goles' },
+  { valor: 'pelota_parada', texto: 'Pelota parada' },
+]
+
+/** Cancha dividida en 18 zonas con la cantidad de remates, goles o pelotas paradas en cada una. */
+export function MapaZonas({ zonas, partidos, modo }: { zonas: { favor: Zonas; contra: Zonas }; partidos: number; modo: Modo }) {
+  const [lado, setLado] = useState<'favor' | 'contra'>('favor')
+  const [dato, setDato] = useState<keyof Zonas>('remates')
+  const valores = zonas[lado][dato]
+  const total = valores.reduce((a, b) => a + b, 0)
+  const mostrados = modo === 'promedio' && partidos ? valores.map((v) => Math.round((v / partidos) * 10) / 10) : valores
+  const top = [...valores.keys()]
+    .slice(1)
+    .filter((z) => valores[z] > 0)
+    .sort((a, b) => valores[b] - valores[a])
+    .slice(0, 3)
+  return (
+    <Tarjeta>
+      <TituloSeccion
+        acciones={
+          <Opciones
+            chico
+            valor={lado}
+            onCambio={setLado}
+            opciones={[
+              { valor: 'favor', texto: 'A favor' },
+              { valor: 'contra', texto: 'En contra' },
+            ]}
+          />
+        }
+      >
+        Por zona de la cancha
+      </TituloSeccion>
+      <div className="space-y-3 p-4">
+        <Opciones chico valor={dato} onCambio={setDato} opciones={DATOS_ZONA} />
+        <Cancha zonas={{ numeros: true, valores: mostrados, color: lado === 'favor' ? '#facc15' : '#f87171' }} />
+        <p className="text-xs text-slate-500">
+          {lado === 'favor' ? 'Ataca hacia la derecha →.' : 'El rival, atacando hacia la derecha →.'} Total: {total}
+          {modo === 'promedio' && ' (los números de la cancha son por partido)'}.
+          {top.length > 0 && ` Zonas con más: ${top.map((z) => `${z} (${valores[z]})`).join(', ')}.`}
+          {dato !== 'pelota_parada' && total === 0 && ' Para que aparezcan, marcá en la cancha desde dónde se remató.'}
+        </p>
+      </div>
+    </Tarjeta>
+  )
+}
+
+function TablaPiernas({ piernas }: { piernas: Piernas }) {
+  const filas: [string, number][] = [
+    ['Pierna derecha', piernas.derecha],
+    ['Pierna izquierda', piernas.izquierda],
+    ['Cabeza', piernas.cabeza],
+    ['Otra', piernas.otra],
+    ['Sin indicar', piernas.sin_indicar],
+  ]
+  const total = filas.reduce((a, [, v]) => a + v, 0)
+  return (
+    <Tarjeta>
+      <TituloSeccion>Goles según con qué le pegó</TituloSeccion>
+      <div className="grid gap-0 sm:grid-cols-2">
+        <Tabla columnas={['', { texto: 'Goles', clase: 'text-right' }, { texto: '%', clase: 'text-right' }]}>
+          {filas
+            .filter(([, v], i) => v > 0 || i < 3)
+            .map(([t, v]) => (
+              <tr key={t}>
+                <Celda>{t}</Celda>
+                <Celda className="text-right font-medium tabular-nums">{v}</Celda>
+                <Celda className="text-right tabular-nums text-slate-500">{porcentaje(v, total)}</Celda>
+              </tr>
+            ))}
+        </Tabla>
+        <Tabla columnas={['', { texto: 'Goles', clase: 'text-right' }, { texto: '%', clase: 'text-right' }]}>
+          {(
+            [
+              ['Pierna hábil', piernas.habil],
+              ['Pierna inhábil', piernas.inhabil],
+            ] as const
+          ).map(([t, v]) => (
+            <tr key={t}>
+              <Celda>{t}</Celda>
+              <Celda className="text-right font-medium tabular-nums">{v}</Celda>
+              <Celda className="text-right tabular-nums text-slate-500">{porcentaje(v, piernas.habil + piernas.inhabil)}</Celda>
+            </tr>
+          ))}
+        </Tabla>
+      </div>
+    </Tarjeta>
   )
 }

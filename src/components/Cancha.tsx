@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import type { Punto } from '../data/partidos'
+import { rectZona, ZONAS } from '../lib/zonas'
 
 export interface Marca {
   punto: Punto
@@ -8,6 +9,24 @@ export interface Marca {
   titulo?: string
   /** Radio en metros (por defecto 1.6). */
   radio?: number
+}
+
+export interface Linea {
+  desde: Punto
+  hasta: Punto
+  color: string
+  /** punteada = pase; llena = conducción o remate. */
+  estilo?: 'punteada' | 'llena'
+  flecha?: boolean
+}
+
+export interface OpcionesZonas {
+  /** Mostrar el número de cada zona. */
+  numeros?: boolean
+  /** Valor por zona (índice 1–18): pinta la zona más fuerte cuanto más alto y muestra el número. */
+  valores?: number[]
+  color?: string
+  resaltar?: number | null
 }
 
 const L = 105
@@ -20,12 +39,14 @@ const A = 68
 export function Cancha({
   marcas = [],
   lineas = [],
+  zonas,
   onElegir,
   children,
   className,
 }: {
   marcas?: Marca[]
-  lineas?: { desde: Punto; hasta: Punto; color: string }[]
+  lineas?: Linea[]
+  zonas?: OpcionesZonas
   onElegir?: (p: Punto) => void
   children?: ReactNode
   className?: string
@@ -70,10 +91,31 @@ export function Cancha({
           </g>
         )
       })}
+      {zonas && <CapaZonas z={zonas} />}
+      <defs>
+        {[...new Set(lineas.map((l) => l.color))].map((c) => (
+          <marker key={c} id={`flecha-${c.replace(/[^a-z0-9]/gi, '')}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill={c} />
+          </marker>
+        ))}
+      </defs>
       {lineas.map((l, i) => {
         const d = px(l.desde)
         const h = px(l.hasta)
-        return <line key={i} x1={d.x} y1={d.y} x2={h.x} y2={h.y} stroke={l.color} strokeWidth={0.6} strokeDasharray="1.5 1" />
+        return (
+          <line
+            key={i}
+            x1={d.x}
+            y1={d.y}
+            x2={h.x}
+            y2={h.y}
+            stroke={l.color}
+            strokeWidth={0.55}
+            strokeLinecap="round"
+            strokeDasharray={l.estilo === 'punteada' ? '1.2 1' : undefined}
+            markerEnd={l.flecha === false ? undefined : `url(#flecha-${l.color.replace(/[^a-z0-9]/gi, '')})`}
+          />
+        )
       })}
       {marcas.map((m, i) => {
         const p = px(m.punto)
@@ -92,5 +134,38 @@ export function Cancha({
       })}
       {children}
     </svg>
+  )
+}
+
+function CapaZonas({ z }: { z: OpcionesZonas }) {
+  const max = Math.max(1, ...(z.valores ?? []).slice(1))
+  return (
+    <g pointerEvents="none">
+      {ZONAS.map((n) => {
+        const r = rectZona(n)
+        const x = (r.x / 100) * L
+        const y = (r.y / 100) * A
+        const w = (r.ancho / 100) * L
+        const h = (r.alto / 100) * A
+        const v = z.valores?.[n] ?? 0
+        return (
+          <g key={n}>
+            {z.valores && v > 0 && <rect x={x} y={y} width={w} height={h} fill={z.color ?? '#facc15'} opacity={0.15 + 0.6 * (v / max)} />}
+            {z.resaltar === n && <rect x={x} y={y} width={w} height={h} fill="rgba(255,255,255,.25)" />}
+            <rect x={x} y={y} width={w} height={h} fill="none" stroke="rgba(255,255,255,.35)" strokeWidth={0.2} strokeDasharray="0.8 0.8" />
+            {z.numeros !== false && (
+              <text x={x + 1.2} y={y + 3} fontSize={2.4} fill="rgba(255,255,255,.75)" fontWeight={600}>
+                {n}
+              </text>
+            )}
+            {z.valores && v > 0 && (
+              <text x={x + w / 2} y={y + h / 2 + 2} textAnchor="middle" fontSize={6} fontWeight={700} fill="white">
+                {v}
+              </text>
+            )}
+          </g>
+        )
+      })}
+    </g>
   )
 }

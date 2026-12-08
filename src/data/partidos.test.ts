@@ -3,6 +3,7 @@ import { iniciarAlmacen, persistenciaEnMemoria } from '../db/almacen'
 import { FILTRO_VACIO, estadisticasCampeonato, estadisticasEquipo } from './estadisticas'
 import * as pa from './partidos'
 import * as repo from './repo'
+import { zonaDe } from '../lib/zonas'
 
 beforeEach(async () => {
   await iniciarAlmacen(persistenciaEnMemoria({ origenes: [{ id: 'o1', nombre: 'Contraataque', es_sistema: true, activo: true, orden: 1 }] }))
@@ -46,11 +47,18 @@ describe('partidos', () => {
     const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen, goles_local: 2, goles_visitante: 0 })
     const gol = {
       tipo: 'remate' as const, equipo_id: b.nac, minuto: 10, tiempo: '1T' as const, jugador_id: b.suarez,
-      resultado: 'gol' as const, ubicacion: { x: 90, y: 50 }, recuperacion: null, inicio: null, origen_id: 'o1', asistencia_id: null,
+      resultado: 'gol' as const, ubicacion: null, origen_id: 'o1', asistencia_id: null, pierna: 'derecha' as const, habil: 'habil' as const,
+      jugada: [
+        { tipo: 'pase' as const, desde: { x: 50, y: 50 }, hasta: { x: 75, y: 40 }, jugador_id: null },
+        { tipo: 'remate' as const, desde: { x: 80, y: 50 }, hasta: { x: 100, y: 50 }, jugador_id: b.suarez },
+      ],
     }
     await pa.agregarEvento(id, gol)
     let p = (await pa.obtenerPartido(id))!
     expect(pa.avisoConsistencia(p)).toMatch(/2-0.*1-0/)
+    // El lugar del remate sale de la línea roja: x=80 → zona 14 (central, afuera del área)
+    const rem = p.eventos[0]
+    expect(rem.tipo === 'remate' && zonaDe(rem.ubicacion)).toBe(14)
     // Gol en contra de Pérez: cuenta para Nacional
     await pa.agregarEvento(id, { tipo: 'gol_en_contra', equipo_id: b.nac, minuto: 5, tiempo: '2T', jugador_id: b.perez, origen_id: null })
     p = (await pa.obtenerPartido(id))!
@@ -90,5 +98,24 @@ describe('estadísticas', () => {
     expect(visitante.totales).toMatchObject({ pj: 1, e: 1 })
     const conT1 = await estadisticasEquipo(b.nac, { ...FILTRO_VACIO, tecnico_id: b.t1 })
     expect(conT1.totales).toMatchObject({ pj: 1, g: 1 })
+  })
+
+  it('cuenta remates por zona y goles según la pierna', async () => {
+    const b = await base()
+    const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen, goles_local: 1, goles_visitante: 0 })
+    const remate = (resultado: 'gol' | 'afuera', x: number, y: number) => ({
+      tipo: 'remate' as const, equipo_id: b.nac, minuto: 1, tiempo: '1T' as const, jugador_id: b.suarez, resultado,
+      ubicacion: { x, y }, jugada: [], pierna: 'izquierda' as const, habil: 'inhabil' as const, origen_id: null, asistencia_id: null,
+    })
+    await pa.agregarEvento(id, remate('gol', 95, 50))
+    await pa.agregarEvento(id, remate('afuera', 80, 10))
+    await pa.agregarEvento(id, { tipo: 'pelota_parada', equipo_id: b.pen, minuto: 3, tiempo: '1T', jugador_id: null, subtipo: 'corner', resultado: 'nada', ubicacion: { x: 99, y: 1 } })
+    const e = await estadisticasEquipo(b.nac, FILTRO_VACIO)
+    expect(e.favor).toMatchObject({ remates: 2, remates_al_arco: 1, afuera: 1, goles: 1 })
+    expect(e.zonas.favor.remates[17]).toBe(1)
+    expect(e.zonas.favor.goles[17]).toBe(1)
+    expect(e.zonas.favor.remates[13]).toBe(1)
+    expect(e.zonas.contra.pelota_parada[16]).toBe(1)
+    expect(e.piernas).toMatchObject({ izquierda: 1, inhabil: 1 })
   })
 })

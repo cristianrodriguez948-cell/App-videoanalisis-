@@ -1,7 +1,8 @@
 import { AlertTriangle, ArrowLeft, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Cancha, type Marca } from '../components/Cancha'
+import { Cancha, type Linea, type Marca } from '../components/Cancha'
+import { FormEvento, dibujoJugada, type NuevoEvento } from '../components/FormEvento'
 import { TablaContadores } from '../components/EstadisticasEquipo'
 import {
   Boton,
@@ -11,11 +12,9 @@ import {
   Cargando,
   Confirmar,
   Encabezado,
-  Entrada,
   Escudo,
   Etiqueta,
   ModalFormulario,
-  Opciones,
   Pestanas,
   Selector,
   Tarjeta,
@@ -25,11 +24,9 @@ import {
 import { contadoresPartido } from '../data/estadisticas'
 import {
   NOMBRE_PELOTA_PARADA,
+  NOMBRE_PIERNA,
   NOMBRE_RESULTADO_PP,
   NOMBRE_RESULTADO_REMATE,
-  NOMBRE_TIPO_EVENTO,
-  agregarEvento,
-  actualizarEvento,
   avisoConsistencia,
   deshacer,
   eliminarEvento,
@@ -40,23 +37,21 @@ import {
   obtenerPartido,
   puedeDeshacer,
   type Alineacion,
-  type DatosEvento,
   type Evento,
   type JugadorPartido,
   type Partido,
-  type Punto,
-  type TipoEvento,
 } from '../data/partidos'
 import * as repo from '../data/repo'
 import type { Id } from '../data/tipos'
 import { useAccion, useDatos } from '../lib/datos'
 import { formatoFecha } from '../lib/futbol'
 import { SISTEMAS, puestosSistema } from '../lib/sistemas'
+import { zonaDe } from '../lib/zonas'
 import { FormPartido } from './Partidos'
 
 type Vista = 'eventos' | 'alineaciones' | 'resumen'
 
-const COLOR_RESULTADO = { gol: '#16a34a', atajada: '#f59e0b', desviada: '#94a3b8' }
+const COLOR_RESULTADO = { gol: '#16a34a', atajada: '#f59e0b', desviada: '#94a3b8', afuera: '#e2e8f0' }
 
 export function PartidoDetalle() {
   const { id } = useParams() as { id: Id }
@@ -175,11 +170,6 @@ export function PartidoDetalle() {
 
 // ---------------- Eventos ----------------
 
-interface NuevoEvento {
-  tipo: TipoEvento
-  gol?: boolean
-}
-
 const BOTONES: { texto: string; ev: NuevoEvento }[] = [
   { texto: 'Gol', ev: { tipo: 'remate', gol: true } },
   { texto: 'Remate', ev: { tipo: 'remate' } },
@@ -286,6 +276,8 @@ function describir(e: Evento, origen: (id: Id | null) => string | undefined): Re
           )}{' '}
           {j(e.jugador_id)}
           {e.asistencia_id && <span className="text-slate-500"> (asist. {j(e.asistencia_id)})</span>}
+          {extra(zonaDe(e.ubicacion) ? `Zona ${zonaDe(e.ubicacion)}` : null)}
+          {extra(e.pierna ? NOMBRE_PIERNA[e.pierna] + (e.habil ? ` (${e.habil === 'habil' ? 'hábil' : 'inhábil'})` : '') : null)}
           {extra(origen(e.origen_id))}
         </>
       )
@@ -307,6 +299,7 @@ function describir(e: Evento, origen: (id: Id | null) => string | undefined): Re
       return (
         <>
           {NOMBRE_PELOTA_PARADA[e.subtipo]} {j(e.jugador_id) && <span className="text-slate-500">({j(e.jugador_id)})</span>}
+          {extra(zonaDe(e.ubicacion) ? `Zona ${zonaDe(e.ubicacion)}` : null)}
           {extra(NOMBRE_RESULTADO_PP[e.resultado])}
         </>
       )
@@ -324,272 +317,6 @@ function describir(e: Evento, origen: (id: Id | null) => string | undefined): Re
         </>
       )
   }
-}
-
-function opcionJugador(j: JugadorPartido) {
-  return (
-    <option key={j.jugador_id} value={j.jugador_id}>
-      {j.numero !== null ? `${j.numero} · ` : ''}
-      {j.apellido}, {j.nombre}
-    </option>
-  )
-}
-
-type CampoPunto = 'ubicacion' | 'recuperacion' | 'inicio'
-const NOMBRE_PUNTO: Record<CampoPunto, string> = { ubicacion: 'Dónde remató', recuperacion: 'Dónde recuperó', inicio: 'Dónde empezó la jugada' }
-const COLOR_PUNTO: Record<CampoPunto, string> = { ubicacion: '#dc2626', recuperacion: '#2563eb', inicio: '#7c3aed' }
-
-function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?: NuevoEvento; evento?: Evento; onCerrar: () => void }) {
-  const tipo = evento?.tipo ?? nuevo!.tipo
-  const ultimo = p.eventos[p.eventos.length - 1]
-  const [d, setD] = useState<Record<string, unknown>>(() =>
-    evento
-      ? { ...evento }
-      : {
-          tipo,
-          equipo_id: p.equipo_local_id,
-          tiempo: ultimo?.tiempo ?? '1T',
-          minuto: '',
-          jugador_id: '',
-          resultado: tipo === 'remate' ? (nuevo?.gol ? 'gol' : 'atajada') : 'nada',
-          subtipo: 'corner',
-          color: 'amarilla',
-          origen_id: '',
-          asistencia_id: '',
-          entra_id: '',
-          ubicacion: null,
-          recuperacion: null,
-          inicio: null,
-        },
-  )
-  const cambiar = (c: Record<string, unknown>) => setD((x) => ({ ...x, ...c }))
-  const equipoId = d.equipo_id as Id
-  const rivalId = equipoId === p.equipo_local_id ? p.equipo_visitante_id : p.equipo_local_id
-  // En un gol en contra, el jugador es del equipo rival.
-  const equipoJugadores = tipo === 'gol_en_contra' ? rivalId : equipoId
-  const { datos: jugadores } = useDatos(() => jugadoresParaPartido(p.id, equipoJugadores), [p.id, equipoJugadores])
-  const { datos: origenes } = useDatos(repo.listarOrigenes, [])
-  const { ejecutar, ocupado, error } = useAccion()
-  const esGol = tipo === 'remate' && d.resultado === 'gol'
-  const puntos: CampoPunto[] = tipo === 'remate' ? (esGol ? ['ubicacion', 'recuperacion', 'inicio'] : ['ubicacion', 'recuperacion']) : []
-  const [marcando, setMarcando] = useState<CampoPunto>('ubicacion')
-
-  // Los que están en la alineación aparecen primero.
-  const alineados = useMemo(() => {
-    const al = p.alineaciones[equipoJugadores]
-    return new Set([...(al?.titulares ?? []), ...(al?.suplentes ?? [])].filter(Boolean) as Id[])
-  }, [p.alineaciones, equipoJugadores])
-  const lista = jugadores ?? []
-  const enCancha = lista.filter((j) => alineados.has(j.jugador_id))
-  const resto = lista.filter((j) => !alineados.has(j.jugador_id))
-
-  const selectorJugador = (campo: string, vacio: string) => (id: string) => (
-    <Selector id={id} value={(d[campo] as string) ?? ''} onChange={(e) => cambiar({ [campo]: e.target.value })}>
-      <option value="">{vacio}</option>
-      {enCancha.length > 0 ? (
-        <>
-          <optgroup label="En la alineación">{enCancha.map(opcionJugador)}</optgroup>
-          {resto.length > 0 && <optgroup label="Resto de la plantilla">{resto.map(opcionJugador)}</optgroup>}
-        </>
-      ) : (
-        lista.map(opcionJugador)
-      )}
-    </Selector>
-  )
-
-  function elegirPunto(pt: Punto) {
-    cambiar({ [marcando]: pt })
-    const siguiente = puntos.find((c) => c !== marcando && !d[c])
-    if (siguiente) setMarcando(siguiente)
-  }
-
-  async function guardar() {
-    const datos = { ...d, minuto: d.minuto === '' ? null : d.minuto } as unknown as DatosEvento
-    delete (datos as { id?: string }).id
-    const r = await ejecutar(() =>
-      (evento ? actualizarEvento(p.id, evento.id, datos) : agregarEvento(p.id, datos)).then(() => true),
-    )
-    if (r) onCerrar()
-  }
-
-  const titulo = esGol && !evento ? 'Gol' : NOMBRE_TIPO_EVENTO[tipo]
-  const etiquetaJugador: Record<TipoEvento, string> = {
-    remate: esGol ? 'Autor del gol' : 'Quién remató',
-    gol_en_contra: 'Jugador rival que la metió en contra',
-    situacion_clara: 'Jugador (opcional)',
-    pelota_parada: 'Quién la ejecutó (opcional)',
-    tarjeta: 'Jugador',
-    cambio: 'Sale',
-  }
-
-  return (
-    <ModalFormulario
-      titulo={evento ? `Editar: ${titulo.toLowerCase()}` : titulo}
-      abierto
-      onCerrar={onCerrar}
-      onGuardar={guardar}
-      ocupado={ocupado}
-      error={error}
-      ancho="lg"
-    >
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-600">{tipo === 'gol_en_contra' ? 'Equipo beneficiado' : 'Equipo'}</span>
-          <Opciones
-            valor={equipoId}
-            onCambio={(v) => cambiar({ equipo_id: v, jugador_id: '', asistencia_id: '', entra_id: '' })}
-            opciones={[
-              { valor: p.equipo_local_id, texto: p.local_nombre },
-              { valor: p.equipo_visitante_id, texto: p.visitante_nombre },
-            ]}
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-600">Tiempo</span>
-          <Opciones
-            valor={d.tiempo as string}
-            onCambio={(v) => cambiar({ tiempo: v })}
-            opciones={[
-              { valor: '1T', texto: '1T' },
-              { valor: '2T', texto: '2T' },
-            ]}
-          />
-        </div>
-        <Campo etiqueta="Minuto">
-          {(id) => (
-            <Entrada
-              id={id}
-              type="number"
-              min={0}
-              max={130}
-              value={(d.minuto as string | number | null) ?? ''}
-              onChange={(e) => cambiar({ minuto: e.target.value })}
-              className="w-24"
-              autoFocus
-            />
-          )}
-        </Campo>
-      </div>
-
-      {tipo === 'remate' && (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-600">Resultado</span>
-          <Opciones
-            valor={d.resultado as string}
-            onCambio={(v) => cambiar({ resultado: v })}
-            opciones={(['gol', 'atajada', 'desviada'] as const).map((r) => ({ valor: r, texto: NOMBRE_RESULTADO_REMATE[r] }))}
-          />
-        </div>
-      )}
-      {tipo === 'pelota_parada' && (
-        <div className="flex flex-wrap gap-4">
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-600">Tipo</span>
-            <Opciones
-              valor={d.subtipo as string}
-              onCambio={(v) => cambiar({ subtipo: v })}
-              opciones={Object.entries(NOMBRE_PELOTA_PARADA).map(([valor, texto]) => ({ valor, texto }))}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-600">¿Cómo terminó?</span>
-            <Opciones
-              valor={d.resultado as string}
-              onCambio={(v) => cambiar({ resultado: v })}
-              opciones={Object.entries(NOMBRE_RESULTADO_PP).map(([valor, texto]) => ({ valor, texto }))}
-            />
-          </div>
-        </div>
-      )}
-      {tipo === 'tarjeta' && (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-600">Color</span>
-          <Opciones
-            valor={d.color as string}
-            onCambio={(v) => cambiar({ color: v })}
-            opciones={[
-              { valor: 'amarilla', texto: '🟨 Amarilla' },
-              { valor: 'roja', texto: '🟥 Roja' },
-            ]}
-          />
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Campo etiqueta={etiquetaJugador[tipo]}>{selectorJugador('jugador_id', tipo === 'tarjeta' || tipo === 'cambio' ? 'Elegir…' : 'Sin indicar')}</Campo>
-        {tipo === 'cambio' && <Campo etiqueta="Entra">{selectorJugador('entra_id', 'Elegir…')}</Campo>}
-        {esGol && <Campo etiqueta="Asistencia (opcional)">{selectorJugador('asistencia_id', 'Sin asistencia')}</Campo>}
-        {(tipo === 'remate' || tipo === 'gol_en_contra' || tipo === 'situacion_clara') && (
-          <Campo etiqueta="Origen de la jugada (opcional)">
-            {(id) => (
-              <Selector id={id} value={(d.origen_id as string) ?? ''} onChange={(e) => cambiar({ origen_id: e.target.value })}>
-                <option value="">Sin indicar</option>
-                {origenes
-                  ?.filter((o) => o.activo || o.id === d.origen_id)
-                  .map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.nombre}
-                    </option>
-                  ))}
-              </Selector>
-            )}
-          </Campo>
-        )}
-      </div>
-      {!lista.length && jugadores && (
-        <p className="text-xs text-amber-700">
-          Este equipo no tiene plantilla cargada para la temporada. Podés cargarla desde la página del equipo.
-        </p>
-      )}
-
-      {puntos.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-slate-600">Tocá la cancha para marcar:</span>
-            {puntos.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setMarcando(c)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
-                  marcando === c ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-300 text-slate-600'
-                }`}
-              >
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: COLOR_PUNTO[c] }} />
-                {NOMBRE_PUNTO[c]}
-                {!!d[c] && (
-                  <span
-                    role="button"
-                    title="Borrar marca"
-                    className="ml-0.5 opacity-70 hover:opacity-100"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      cambiar({ [c]: null })
-                    }}
-                  >
-                    ✕
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          <Cancha
-            onElegir={elegirPunto}
-            marcas={puntos.filter((c) => d[c]).map((c) => ({ punto: d[c] as Punto, color: COLOR_PUNTO[c], titulo: NOMBRE_PUNTO[c] }))}
-            lineas={
-              d.recuperacion && d.ubicacion
-                ? [{ desde: (d.inicio as Punto) ?? (d.recuperacion as Punto), hasta: d.ubicacion as Punto, color: 'white' }]
-                : []
-            }
-          />
-          <p className="text-xs text-slate-500">
-            El equipo de {equipoId === p.equipo_local_id ? p.local_nombre : p.visitante_nombre} ataca hacia la derecha →. Las marcas
-            son opcionales.
-          </p>
-        </div>
-      )}
-    </ModalFormulario>
-  )
 }
 
 // ---------------- Alineaciones ----------------
@@ -810,12 +537,32 @@ function FormAlineacion({
 
 function Resumen({ p }: { p: Partido }) {
   const { favor, contra } = contadoresPartido(p, p.equipo_local_id)
-  const remates = (equipoId: Id): Marca[] =>
-    p.eventos.flatMap((e) =>
-      e.tipo === 'remate' && e.equipo_id === equipoId && e.ubicacion
-        ? [{ punto: e.ubicacion, color: COLOR_RESULTADO[e.resultado], titulo: `${e.minuto ?? ''}' ${nombreJugadorCorto(e.jugador_id)} — ${NOMBRE_RESULTADO_REMATE[e.resultado]}` }]
-        : [],
-    )
+  const [verJugadas, setVerJugadas] = useState(true)
+  const { datos: jl } = useDatos(() => jugadoresParaPartido(p.id, p.equipo_local_id), [p.id, p.equipo_local_id])
+  const { datos: jv } = useDatos(() => jugadoresParaPartido(p.id, p.equipo_visitante_id), [p.id, p.equipo_visitante_id])
+  const numero = (id: Id | null) => [...(jl ?? []), ...(jv ?? [])].find((j) => j.jugador_id === id)?.numero ?? null
+
+  const dibujo = (equipoId: Id) => {
+    const color = (equipoId === p.equipo_local_id ? p.local_color : p.visitante_color) ?? '#17633b'
+    const marcas: Marca[] = []
+    const lineas: Linea[] = []
+    for (const e of p.eventos) {
+      if (e.tipo !== 'remate' || e.equipo_id !== equipoId) continue
+      if (verJugadas && e.jugada?.length) {
+        const d = dibujoJugada(e.jugada, numero, color)
+        lineas.push(...d.lineas)
+        marcas.push(...d.marcas)
+      }
+      if (e.ubicacion) {
+        marcas.push({
+          punto: e.ubicacion,
+          color: COLOR_RESULTADO[e.resultado],
+          titulo: `${e.minuto ?? ''}' ${nombreJugadorCorto(e.jugador_id)} — ${NOMBRE_RESULTADO_REMATE[e.resultado]} (zona ${zonaDe(e.ubicacion)})`,
+        })
+      }
+    }
+    return { marcas, lineas }
+  }
 
   if (!p.eventos.length)
     return (
@@ -830,16 +577,19 @@ function Resumen({ p }: { p: Partido }) {
         <TituloSeccion>Números del partido</TituloSeccion>
         <TablaContadores favor={favor} contra={contra} partidos={1} modo="total" textoFavor={p.local_nombre} textoContra={p.visitante_nombre} />
       </Tarjeta>
+      <label className="flex items-center gap-2 text-sm text-slate-600">
+        <input type="checkbox" checked={verJugadas} onChange={(e) => setVerJugadas(e.target.checked)} /> Mostrar las jugadas dibujadas
+      </label>
       <div className="grid gap-6 lg:grid-cols-2">
         {[p.equipo_local_id, p.equipo_visitante_id].map((eq) => (
           <Tarjeta key={eq}>
             <TituloSeccion>Remates de {eq === p.equipo_local_id ? p.local_nombre : p.visitante_nombre}</TituloSeccion>
             <div className="p-4">
-              <Cancha marcas={remates(eq)} />
-              <div className="mt-2 flex gap-4 text-xs text-slate-500">
+              <Cancha zonas={{ numeros: true }} {...dibujo(eq)} />
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                 {Object.entries(COLOR_RESULTADO).map(([r, c]) => (
                   <span key={r} className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />
+                    <span className="h-2.5 w-2.5 rounded-full border border-slate-300" style={{ background: c }} />
                     {NOMBRE_RESULTADO_REMATE[r as keyof typeof COLOR_RESULTADO]}
                   </span>
                 ))}
