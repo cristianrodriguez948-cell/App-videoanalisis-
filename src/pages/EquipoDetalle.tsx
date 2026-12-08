@@ -92,7 +92,7 @@ export function EquipoDetalle() {
       />
 
       {vista === 'estadisticas' ? (
-        <EstadisticasEquipo equipoId={equipo.id} />
+        <EstadisticasEquipo equipoId={equipo.id} nombreEquipo={equipo.nombre} />
       ) : !temporadas?.length ? (
         <Tarjeta>
           <Vacio

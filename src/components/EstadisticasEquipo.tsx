@@ -10,9 +10,12 @@ import {
   type PartidoDeEquipo,
   type Totales,
   type Zonas,
+  type EstadisticasEquipo as Est,
 } from '../data/estadisticas'
 import { useOrden } from '../lib/orden'
 import { Cancha } from './Cancha'
+import { Avisos, Forma, GraficoBandas, GraficoTramos, SelectorMetrica } from './Graficos'
+import { porBanda, porTramo } from '../data/patrones'
 import type { Id } from '../data/tipos'
 import { useDatos } from '../lib/datos'
 import { formatoFecha } from '../lib/futbol'
@@ -49,7 +52,7 @@ export function porcentaje(parte: number, total: number): string {
 }
 
 /** Estadísticas de un equipo con filtros: local/visitante, temporada, campeonato y técnico. */
-export function EstadisticasEquipo({ equipoId }: { equipoId: Id }) {
+export function EstadisticasEquipo({ equipoId, nombreEquipo = 'El equipo' }: { equipoId: Id; nombreEquipo?: string }) {
   const [filtro, setFiltro] = useState<FiltroEquipo>(FILTRO_VACIO)
   const [modo, setModo] = useState<Modo>('total')
   const { datos: opciones } = useDatos(() => opcionesFiltroEquipo(equipoId), [equipoId])
@@ -99,6 +102,17 @@ export function EstadisticasEquipo({ equipoId }: { equipoId: Id }) {
             todas="Todos"
             onCambio={(tecnico_id) => cambiar({ tecnico_id })}
           />
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-600">Partidos</span>
+            <Selector value={filtro.ultimos} onChange={(e) => cambiar({ ultimos: Number(e.target.value) })} className="w-36">
+              <option value={0}>Todos</option>
+              {[3, 5, 10].map((n) => (
+                <option key={n} value={n}>
+                  Últimos {n}
+                </option>
+              ))}
+            </Selector>
+          </label>
           <div className="ml-auto flex items-end gap-2">
             {hayFiltros && (
               <Boton variante="fantasma" onClick={() => setFiltro(FILTRO_VACIO)}>
@@ -125,7 +139,11 @@ export function EstadisticasEquipo({ equipoId }: { equipoId: Id }) {
         </Tarjeta>
       ) : (
         <>
+          <LoQueSeRepite est={est} />
+
           <Resultados t={est.totales} modo={modo} />
+
+          {est.base.length > 0 && <CuandoYDonde est={est} equipoId={equipoId} nombre={nombreEquipo} />}
 
           {filtro.condicion === 'todos' && est.totales.pj > 0 && (
             <Tarjeta>
@@ -154,6 +172,7 @@ export function EstadisticasEquipo({ equipoId }: { equipoId: Id }) {
 
           {est.partidos_con_eventos > 0 && <MapaZonas zonas={est.zonas} partidos={est.partidos_con_eventos} modo={modo} />}
           {est.partidos_con_eventos > 0 && est.favor.goles > 0 && <TablaPiernas piernas={est.piernas} />}
+          {est.patrones.length > 0 && <TablaPatrones patrones={est.patrones} />}
 
           {(est.goleadores.length > 0 || est.origenes.length > 0) && (
             <div className="grid gap-6 lg:grid-cols-2">
@@ -470,6 +489,79 @@ function TablaPiernas({ piernas }: { piernas: Piernas }) {
           ))}
         </Tabla>
       </div>
+    </Tarjeta>
+  )
+}
+
+/** Arriba de todo: la forma reciente y las frases con lo que más se repite. */
+function LoQueSeRepite({ est }: { est: Est }) {
+  const forma = est.partidos
+    .filter((p) => p.resultado)
+    .slice(0, 10)
+    .map((p) => ({ r: p.resultado!, titulo: `${formatoFecha(p.fecha)} ${p.condicion === 'local' ? 'vs' : 'en'} ${p.rival_nombre}: ${p.gf}-${p.gc}` }))
+  return (
+    <Tarjeta>
+      <TituloSeccion acciones={forma.length > 0 && <span className="flex items-center gap-2 text-xs text-slate-500">Últimos partidos <Forma resultados={forma} /></span>}>
+        Lo que se repite
+      </TituloSeccion>
+      <div className="p-4">
+        {est.avisos.length ? (
+          <Avisos avisos={est.avisos} />
+        ) : (
+          <p className="text-sm text-slate-500">
+            Todavía no hay tendencias claras con estos partidos. A medida que registres eventos (con minuto y lugar en la cancha) acá
+            aparecen frases como «El 40% de los goles en contra llegan entre el 75&apos; y el 90&apos;».
+          </p>
+        )}
+      </div>
+    </Tarjeta>
+  )
+}
+
+/** ¿Cuándo pasa? (tramos de 15') y ¿por dónde? (bandas), para la métrica elegida. */
+function CuandoYDonde({ est, equipoId, nombre }: { est: Est; equipoId: Id; nombre: string }) {
+  const [clave, setClave] = useState('goles')
+  const metrica = est.metricas.find((m) => m.clave === clave) ?? est.metricas[0]
+  const tramos = useMemo(() => porTramo(est.base, equipoId, metrica.clave), [est, equipoId, metrica.clave])
+  const bandas = useMemo(() => porBanda(est.base, equipoId, metrica.clave), [est, equipoId, metrica.clave])
+  return (
+    <Tarjeta>
+      <TituloSeccion>¿Cuándo y por dónde pasa?</TituloSeccion>
+      <div className="space-y-5 p-4">
+        <SelectorMetrica metricas={est.metricas} valor={metrica.clave} onCambio={setClave} />
+        <div>
+          <div className="mb-2 text-sm font-medium text-slate-700">{metrica.nombre} por tramo de 15 minutos</div>
+          <GraficoTramos reparto={tramos} favor={nombre} contra="Rivales" />
+        </div>
+        {metrica.conUbicacion && (
+          <div>
+            <div className="mb-2 text-sm font-medium text-slate-700">{metrica.nombre} por banda</div>
+            <GraficoBandas bandas={bandas} favor={nombre} contra="Rivales" />
+          </div>
+        )}
+        <p className="text-xs text-slate-400">Basado en {est.base.length} {est.base.length === 1 ? 'partido' : 'partidos'} con eventos registrados.</p>
+      </div>
+    </Tarjeta>
+  )
+}
+
+function TablaPatrones({ patrones }: { patrones: Est['patrones'] }) {
+  return (
+    <Tarjeta>
+      <TituloSeccion>Patrones anotados en los partidos</TituloSeccion>
+      <Tabla columnas={['Patrón', { texto: 'Partidos', clase: 'text-right' }, { texto: 'Del equipo', clase: 'text-right' }, { texto: 'De los rivales', clase: 'text-right' }]}>
+        {patrones.map((p) => (
+          <tr key={p.clave}>
+            <Celda>
+              <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: p.color }} />
+              {p.nombre}
+            </Celda>
+            <Celda className="text-right tabular-nums text-slate-500">{p.partidos}</Celda>
+            <Celda className="text-right font-medium tabular-nums">{p.favor}</Celda>
+            <Celda className="text-right tabular-nums">{p.contra}</Celda>
+          </tr>
+        ))}
+      </Tabla>
     </Tarjeta>
   )
 }

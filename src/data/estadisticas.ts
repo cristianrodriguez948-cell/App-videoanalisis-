@@ -6,6 +6,7 @@ import { almacen } from '../db/almacen'
 import { aListado, esJugado, origenesDe, ordenPartidos, todosLosPartidos, type Evento, type PartidoListado, type PartidoR } from './partidos'
 import type { Id } from './tipos'
 import { conteoZonas, zonaDe } from '../lib/zonas'
+import { BANDAS, TRAMOS, metricasDe, patronesAcumulados, porTramo, porBanda, type Metrica, type PatronAcumulado } from './patrones'
 
 const a = () => almacen()
 const comparar = (x: string, y: string) => x.localeCompare(y, 'es', { sensitivity: 'base' })
@@ -319,9 +320,11 @@ export interface FiltroEquipo {
   temporada_id: Id
   campeonato_id: Id
   tecnico_id: Id
+  /** Solo los últimos N partidos jugados (0 = todos). */
+  ultimos: number
 }
 
-export const FILTRO_VACIO: FiltroEquipo = { condicion: 'todos', temporada_id: '', campeonato_id: '', tecnico_id: '' }
+export const FILTRO_VACIO: FiltroEquipo = { condicion: 'todos', temporada_id: '', campeonato_id: '', tecnico_id: '', ultimos: 0 }
 
 export interface Opcion {
   id: Id
@@ -385,6 +388,11 @@ export interface EstadisticasEquipo {
   origenes: GolesPorOrigen[]
   zonas: { favor: Zonas; contra: Zonas }
   piernas: Piernas
+  /** Partidos (con sus eventos) que entran en el análisis: para los gráficos de patrones. */
+  base: PartidoR[]
+  metricas: Metrica[]
+  patrones: PatronAcumulado[]
+  avisos: Aviso[]
 }
 
 export function filtrarPartidosEquipo(equipoId: Id, f: FiltroEquipo): PartidoR[] {
@@ -398,8 +406,13 @@ export function filtrarPartidosEquipo(equipoId: Id, f: FiltroEquipo): PartidoR[]
   })
 }
 
+function aplicarUltimos(lista: PartidoR[], n: number): PartidoR[] {
+  if (!n) return lista
+  return lista.filter(esJugado).sort(ordenPartidos).slice(0, n)
+}
+
 export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise<EstadisticasEquipo> {
-  const lista = filtrarPartidosEquipo(equipoId, f).sort(ordenPartidos)
+  const lista = aplicarUltimos(filtrarPartidosEquipo(equipoId, f), f.ultimos ?? 0).sort(ordenPartidos)
   const totales = totalesVacios()
   const local = totalesVacios()
   const visitante = totalesVacios()
@@ -452,5 +465,150 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
     origenes: [...origenes.values()].sort((x, y) => y.favor + y.contra - (x.favor + x.contra)),
     zonas,
     piernas,
+    base: lista.filter((p) => esJugado(p) && p.eventos?.length),
+    metricas: metricasDe(lista),
+    patrones: patronesAcumulados(lista, equipoId),
+    avisos: avisosEquipo(equipoId, lista, partidos, { local, visitante, favor, contra, zonas, goleadores: [...goleadores.values()], origenes: [...origenes.values()] }),
   }
+}
+
+// ============ Lo que se repite (avisos automáticos) ============
+
+export interface Aviso {
+  tono: 'alerta' | 'bueno' | 'info'
+  texto: string
+  detalle?: string
+}
+
+const pct = (a: number, b: number) => Math.round((a / b) * 100)
+const maxIndice = (xs: number[]) => xs.reduce((m, v, i) => (v > xs[m] ? i : m), 0)
+
+/**
+ * Frases simples con lo que más se repite en el conjunto de partidos elegido.
+ * Cada una aparece solo si el dato es claro (umbrales mínimos), para no inventar tendencias con pocos datos.
+ */
+function avisosEquipo(
+  equipoId: Id,
+  lista: PartidoR[],
+  partidos: PartidoDeEquipo[],
+  d: {
+    local: Totales
+    visitante: Totales
+    favor: Contadores
+    contra: Contadores
+    zonas: { favor: Zonas; contra: Zonas }
+    goleadores: Goleador[]
+    origenes: GolesPorOrigen[]
+  },
+): Aviso[] {
+  const avisos: Aviso[] = []
+  const conEventos = lista.filter((p) => esJugado(p) && p.eventos?.length)
+
+  // Racha (los partidos vienen del más reciente al más viejo)
+  const jugados = partidos.filter((p) => p.resultado)
+  const racha = (cumple: (r: string) => boolean) => {
+    let n = 0
+    for (const p of jugados) {
+      if (!cumple(p.resultado!)) break
+      n++
+    }
+    return n
+  }
+  const ganados = racha((r) => r === 'G')
+  const sinPerder = racha((r) => r !== 'P')
+  const sinGanar = racha((r) => r !== 'G')
+  if (ganados >= 3) avisos.push({ tono: 'bueno', texto: `Ganó los últimos ${ganados} partidos.` })
+  else if (sinPerder >= 3) avisos.push({ tono: 'bueno', texto: `Lleva ${sinPerder} partidos sin perder.` })
+  if (sinGanar >= 3) avisos.push({ tono: 'alerta', texto: `Lleva ${sinGanar} partidos sin ganar.` })
+
+  // Local / visitante
+  if (d.local.pj >= 3 && d.visitante.pj >= 3 && Math.abs(d.local.rendimiento - d.visitante.rendimiento) >= 20) {
+    const mejorLocal = d.local.rendimiento > d.visitante.rendimiento
+    avisos.push({
+      tono: 'info',
+      texto: `Rinde bastante mejor de ${mejorLocal ? 'local' : 'visitante'}: ${mejorLocal ? d.local.rendimiento : d.visitante.rendimiento}% de los puntos, contra ${mejorLocal ? d.visitante.rendimiento : d.local.rendimiento}% de ${mejorLocal ? 'visitante' : 'local'}.`,
+    })
+  }
+
+  // Momento del partido en que llegan los goles
+  for (const lado of ['contra', 'favor'] as const) {
+    const t = porTramo(conEventos, equipoId, 'goles')[lado]
+    const total = t.reduce((a, b) => a + b, 0)
+    const i = maxIndice(t)
+    if (total >= 3 && pct(t[i], total) >= 35) {
+      avisos.push({
+        tono: lado === 'contra' ? 'alerta' : 'bueno',
+        texto: `El ${pct(t[i], total)}% de los goles ${lado === 'contra' ? 'en contra' : 'a favor'} (${t[i]} de ${total}) llegaron entre el ${TRAMOS[i].replace('-', ' y el ')}.`,
+      })
+    }
+  }
+
+  // Zona desde donde le rematan
+  const zc = d.zonas.contra.remates
+  const zona = maxIndice(zc.map((v, i) => (i === 0 ? -1 : v)))
+  if (zc[zona] >= 3) {
+    const enPartidos = conEventos.filter((p) =>
+      p.eventos.some((e) => e.equipo_id !== equipoId && e.tipo === 'remate' && zonaDe(e.ubicacion) === zona),
+    ).length
+    if (enPartidos >= 2) {
+      avisos.push({
+        tono: 'alerta',
+        texto: `En ${enPartidos} de ${conEventos.length} partidos le remataron desde la zona ${zona} (${zc[zona]} remates en total).`,
+      })
+    }
+  }
+
+  // Banda por la que llegan los remates (propios y del rival)
+  for (const lado of ['contra', 'favor'] as const) {
+    const b = porBanda(conEventos, equipoId, 'remates')[lado]
+    const total = BANDAS.reduce((a, k) => a + b[k], 0)
+    const top = BANDAS.reduce((m, k) => (b[k] > b[m] ? k : m), BANDAS[0])
+    if (total >= 5 && top !== 'centro' && pct(b[top], total) >= 45) {
+      avisos.push({
+        tono: lado === 'contra' ? 'alerta' : 'info',
+        texto:
+          lado === 'contra'
+            ? `El ${pct(b[top], total)}% de los remates del rival nacen por su banda ${top} (nuestro lado ${top === 'izquierda' ? 'derecho' : 'izquierdo'}).`
+            : `El ${pct(b[top], total)}% de sus remates nacen por la banda ${top}.`,
+      })
+    }
+  }
+
+  // Origen de los goles
+  for (const lado of ['contra', 'favor'] as const) {
+    const conOrigen = d.origenes.filter((o) => o.origen !== 'Sin indicar')
+    const total = lado === 'contra' ? d.contra.goles : d.favor.goles
+    const top = [...conOrigen].sort((x, y) => y[lado] - x[lado])[0]
+    if (top && total >= 3 && pct(top[lado], total) >= 40) {
+      avisos.push({
+        tono: lado === 'contra' ? 'alerta' : 'bueno',
+        texto: `El ${pct(top[lado], total)}% de los goles ${lado === 'contra' ? 'en contra' : 'a favor'} llegaron por ${top.origen.toLowerCase()}.`,
+      })
+    }
+  }
+
+  // Pelota parada
+  if (d.contra.pp_gol >= 2) avisos.push({ tono: 'alerta', texto: `Le hicieron ${d.contra.pp_gol} goles en jugadas de pelota parada.` })
+  if (d.favor.pp_gol >= 2) avisos.push({ tono: 'bueno', texto: `Hizo ${d.favor.pp_gol} goles en jugadas de pelota parada.` })
+
+  // Dependencia de un goleador
+  const golesPropios = d.goleadores.reduce((a, g) => a + g.goles, 0)
+  const goleador = [...d.goleadores].sort((x, y) => y.goles - x.goles)[0]
+  if (goleador && golesPropios >= 3 && pct(goleador.goles, golesPropios) >= 40) {
+    avisos.push({ tono: 'info', texto: `${goleador.nombre} hizo ${goleador.goles} de los ${golesPropios} goles registrados (${pct(goleador.goles, golesPropios)}%).` })
+  }
+
+  // Patrones propios que se repiten en varios partidos
+  for (const pt of patronesAcumulados(conEventos, equipoId)) {
+    if (pt.partidos < 2) continue
+    const t = porTramo(conEventos, equipoId, pt.clave)
+    const suma = t.favor.map((v, i) => v + t.contra[i])
+    const i = maxIndice(suma)
+    avisos.push({
+      tono: 'info',
+      texto: `«${pt.nombre}» apareció en ${pt.partidos} partidos (${pt.favor + pt.contra} veces)${suma[i] >= 2 ? `, sobre todo entre el ${TRAMOS[i].replace('-', ' y el ')}` : ''}.`,
+    })
+  }
+
+  return avisos
 }

@@ -27,6 +27,8 @@ import {
   Vacio,
 } from '../components/ui'
 import { contadoresPartido } from '../data/estadisticas'
+import { metricasDe, porBanda, porTramo } from '../data/patrones'
+import { GraficoBandas, GraficoTramos, SelectorMetrica } from '../components/Graficos'
 import {
   NOMBRE_PELOTA_PARADA,
   NOMBRE_PIERNA,
@@ -749,6 +751,8 @@ function Resumen({ p }: { p: Partido }) {
         <TituloSeccion>Números del partido</TituloSeccion>
         <TablaContadores favor={favor} contra={contra} partidos={1} modo="total" textoFavor={p.local_nombre} textoContra={p.visitante_nombre} />
       </Tarjeta>
+      <CuandoYDondePartido p={p} />
+
       {p.patrones.length > 0 && (
         <Tarjeta>
           <TituloSeccion>Patrones de este partido</TituloSeccion>
@@ -794,5 +798,29 @@ function Resumen({ p }: { p: Partido }) {
         ))}
       </div>
     </div>
+  )
+}
+
+function CuandoYDondePartido({ p }: { p: Partido }) {
+  const metricas = metricasDe([p])
+  const [clave, setClave] = useState('remates')
+  const metrica = metricas.find((m) => m.clave === clave) ?? metricas[0]
+  return (
+    <Tarjeta>
+      <TituloSeccion>¿Cuándo y por dónde pasó?</TituloSeccion>
+      <div className="space-y-5 p-4">
+        <SelectorMetrica metricas={metricas} valor={metrica.clave} onCambio={setClave} />
+        <div>
+          <div className="mb-2 text-sm font-medium text-slate-700">{metrica.nombre} por tramo de 15 minutos</div>
+          <GraficoTramos reparto={porTramo([p], p.equipo_local_id, metrica.clave)} favor={p.local_nombre} contra={p.visitante_nombre} />
+        </div>
+        {metrica.conUbicacion && (
+          <div>
+            <div className="mb-2 text-sm font-medium text-slate-700">{metrica.nombre} por banda</div>
+            <GraficoBandas bandas={porBanda([p], p.equipo_local_id, metrica.clave)} favor={p.local_nombre} contra={p.visitante_nombre} />
+          </div>
+        )}
+      </div>
+    </Tarjeta>
   )
 }

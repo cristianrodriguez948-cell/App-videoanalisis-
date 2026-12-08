@@ -56,7 +56,7 @@ export function Estadisticas() {
           <Link to={`/equipos/${equipo.id}`} className="mb-4 flex items-center gap-2 text-lg font-semibold text-slate-900 hover:underline">
             <Escudo nombre={equipo.nombre} color={equipo.color} /> {equipo.nombre}
           </Link>
-          <EstadisticasEquipo key={equipo.id} equipoId={equipo.id} />
+          <EstadisticasEquipo key={equipo.id} equipoId={equipo.id} nombreEquipo={equipo.nombre} />
         </>
       )}
     </>
