@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, Download, Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, Dices, Download, Plus, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Boton, BotonIcono, Confirmar, Encabezado, Entrada, Etiqueta, MensajeError, Tarjeta, TituloSeccion } from '../components/ui'
 import * as repo from '../data/repo'
+import { borrarDatosAzar, cargarDatosAzar, partidosConAzar, partidosParaAzar } from '../data/datosAzar'
 import { exportarRespaldo, importarRespaldo, type Respaldo } from '../data/respaldo'
 import type { OrigenJugada } from '../data/tipos'
 import { descargarArchivo } from '../lib/claude'
@@ -14,6 +15,7 @@ export function Configuracion() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Origenes />
         <RespaldoDatos />
+        <DatosPrueba />
       </div>
     </>
   )
@@ -179,6 +181,60 @@ function RespaldoDatos() {
           }
         }}
         error={accion.error}
+        ocupado={accion.ocupado}
+      />
+    </Tarjeta>
+  )
+}
+
+function DatosPrueba() {
+  const { datos } = useDatos(async () => ({ libres: partidosParaAzar().length, conAzar: partidosConAzar().length }), [])
+  const [confirmar, setConfirmar] = useState<'cargar' | 'borrar' | null>(null)
+  const [avance, setAvance] = useState<string | null>(null)
+  const accion = useAccion()
+
+  async function hacer(que: 'cargar' | 'borrar') {
+    setConfirmar(null)
+    const n = await accion.ejecutar(() =>
+      (que === 'cargar' ? cargarDatosAzar : borrarDatosAzar)((h, t) => setAvance(`Guardando… ${h} de ${t} partidos`)),
+    )
+    setAvance(n === undefined ? null : que === 'cargar' ? `Listo: se cargaron datos en ${n} partidos.` : `Listo: se borraron los datos de prueba de ${n} partidos.`)
+  }
+
+  return (
+    <Tarjeta>
+      <TituloSeccion>Datos de prueba</TituloSeccion>
+      <div className="space-y-4 px-5 py-4 text-sm text-slate-600">
+        <p>
+          Inventa eventos para ver cómo quedan las estadísticas: remates, pelotas paradas, tarjetas, cambios, alineaciones y algunos
+          patrones. Respeta el resultado real y, si están en las notas, quién hizo los goles y en qué minuto. Solo se llenan los
+          partidos jugados que no tienen nada cargado.
+        </p>
+        <p>
+          Partidos sin datos: <b>{datos?.libres ?? '…'}</b> · Con datos de prueba: <b>{datos?.conAzar ?? '…'}</b>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Boton variante="primario" onClick={() => setConfirmar('cargar')} disabled={accion.ocupado || !datos?.libres}>
+            <Dices size={16} /> Cargar datos de prueba
+          </Boton>
+          <Boton onClick={() => setConfirmar('borrar')} disabled={accion.ocupado || !datos?.conAzar}>
+            <Trash2 size={16} /> Borrar datos de prueba
+          </Boton>
+        </div>
+        {avance && <p className="text-slate-700">{avance}</p>}
+        <MensajeError>{accion.error}</MensajeError>
+      </div>
+      <Confirmar
+        abierto={confirmar !== null}
+        titulo={confirmar === 'cargar' ? 'Cargar datos de prueba' : 'Borrar datos de prueba'}
+        texto={
+          confirmar === 'cargar'
+            ? `Se van a inventar eventos y alineaciones para ${datos?.libres ?? 0} partidos. Después los podés borrar todos con un botón.`
+            : `Se van a vaciar los eventos, alineaciones y patrones de los ${datos?.conAzar ?? 0} partidos con datos de prueba (también lo que hayas agregado a mano en esos partidos).`
+        }
+        textoConfirmar={confirmar === 'cargar' ? 'Cargar' : 'Borrar'}
+        onCerrar={() => setConfirmar(null)}
+        onConfirmar={() => hacer(confirmar!)}
         ocupado={accion.ocupado}
       />
     </Tarjeta>

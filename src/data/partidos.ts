@@ -120,6 +120,8 @@ export interface PartidoR {
   eventos: Evento[]
   /** Patrones propios de este partido. */
   patrones?: Patron[]
+  /** Eventos y alineaciones inventados como datos de prueba (se borran desde Configuración). */
+  datos_azar?: boolean
   creado_en: string
 }
 
@@ -153,6 +155,7 @@ export interface Partido extends PartidoListado {
   alineaciones: Record<Id, Alineacion>
   eventos: Evento[]
   patrones: Patron[]
+  datos_azar: boolean
 }
 
 export interface JugadorPartido {
@@ -289,6 +292,7 @@ export async function obtenerPartido(id: Id): Promise<Partido | null> {
     alineaciones: structuredClone(p.alineaciones ?? {}),
     eventos: ordenarEventos(structuredClone(p.eventos ?? [])),
     patrones: structuredClone(p.patrones ?? []),
+    datos_azar: !!p.datos_azar,
   }
 }
 
