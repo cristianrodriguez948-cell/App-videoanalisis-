@@ -10,6 +10,7 @@ import {
   actualizarEvento,
   habilidadSegunPie,
   jugadoresParaPartido,
+  origenesDe,
   type DatosEvento,
   type Evento,
   type JugadorPartido,
@@ -66,7 +67,7 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
   const ultimo = p.eventos[p.eventos.length - 1]
   const [d, setD] = useState<Datos>(() =>
     evento
-      ? { jugada: [], pierna: null, habil: null, ubicacion: null, ...evento, minuto: evento.minuto ?? '' }
+      ? { jugada: [], pierna: null, habil: null, ubicacion: null, ...evento, origen_ids: origenesDe(evento), minuto: evento.minuto ?? '' }
       : {
           tipo,
           equipo_id: p.equipo_local_id,
@@ -76,7 +77,7 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
           resultado: tipo === 'remate' ? (nuevo?.gol ? 'gol' : 'atajada') : 'nada',
           subtipo: 'corner',
           color: 'amarilla',
-          origen_id: '',
+          origen_ids: [],
           asistencia_id: '',
           entra_id: '',
           ubicacion: null,
@@ -94,6 +95,7 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
   const { datos: origenes } = useDatos(repo.listarOrigenes, [])
   const { ejecutar, ocupado, error } = useAccion()
   const esGol = tipo === 'remate' && d.resultado === 'gol'
+  const origenIds = (d.origen_ids as Id[]) ?? []
   const color = (equipoId === p.equipo_local_id ? p.local_color : p.visitante_color) ?? '#17633b'
 
   // ---- Minuto con el teclado: escribir números en cualquier momento va al minuto ----
@@ -271,23 +273,34 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
         <Campo etiqueta={etiquetaJugador[tipo]}>{selectorJugador('jugador_id', tipo === 'tarjeta' || tipo === 'cambio' ? 'Elegir…' : 'Sin indicar')}</Campo>
         {tipo === 'cambio' && <Campo etiqueta="Entra">{selectorJugador('entra_id', 'Elegir…')}</Campo>}
         {esGol && <Campo etiqueta="Asistencia (opcional)">{selectorJugador('asistencia_id', 'Sin asistencia')}</Campo>}
-        {(tipo === 'remate' || tipo === 'gol_en_contra' || tipo === 'situacion_clara') && (
-          <Campo etiqueta="Origen de la jugada (opcional)">
-            {(id) => (
-              <Selector id={id} value={(d.origen_id as string) ?? ''} onChange={(e) => cambiar({ origen_id: e.target.value })}>
-                <option value="">Sin indicar</option>
-                {origenes
-                  ?.filter((o) => o.activo || o.id === d.origen_id)
-                  .map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.nombre}
-                    </option>
-                  ))}
-              </Selector>
-            )}
-          </Campo>
-        )}
       </div>
+
+      {(tipo === 'remate' || tipo === 'gol_en_contra' || tipo === 'situacion_clara') && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-slate-600">Origen de la jugada (opcional, podés marcar varios)</span>
+          <div className="flex flex-wrap gap-1.5">
+            {origenes
+              ?.filter((o) => o.activo || origenIds.includes(o.id))
+              .map((o) => {
+                const activo = origenIds.includes(o.id)
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => cambiar({ origen_ids: activo ? origenIds.filter((x) => x !== o.id) : [...origenIds, o.id] })}
+                    className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
+                      activo ? 'border-cancha-700 bg-cancha-700 text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
+                    }`}
+                  >
+                    {activo && '✓ '}
+                    {o.nombre}
+                  </button>
+                )
+              })}
+          </div>
+        </div>
+      )}
 
       {tipo === 'remate' && (
         <div className="flex flex-wrap gap-4">

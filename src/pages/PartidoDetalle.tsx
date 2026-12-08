@@ -35,6 +35,7 @@ import {
   jugadoresParaPartido,
   nombreJugadorCorto,
   obtenerPartido,
+  origenesDe,
   puedeDeshacer,
   type Alineacion,
   type Evento,
@@ -278,21 +279,21 @@ function describir(e: Evento, origen: (id: Id | null) => string | undefined): Re
           {e.asistencia_id && <span className="text-slate-500"> (asist. {j(e.asistencia_id)})</span>}
           {extra(zonaDe(e.ubicacion) ? `Zona ${zonaDe(e.ubicacion)}` : null)}
           {extra(e.pierna ? NOMBRE_PIERNA[e.pierna] + (e.habil ? ` (${e.habil === 'habil' ? 'hábil' : 'inhábil'})` : '') : null)}
-          {extra(origen(e.origen_id))}
+          {extra(origenesDe(e).map(origen).filter(Boolean).join(' + ') || null)}
         </>
       )
     case 'gol_en_contra':
       return (
         <>
           <b className="text-cancha-700">⚽ Gol en contra</b> de {j(e.jugador_id) ?? 'un rival'}
-          {extra(origen(e.origen_id))}
+          {extra(origenesDe(e).map(origen).filter(Boolean).join(' + ') || null)}
         </>
       )
     case 'situacion_clara':
       return (
         <>
           Situación clara {j(e.jugador_id)}
-          {extra(origen(e.origen_id))}
+          {extra(origenesDe(e).map(origen).filter(Boolean).join(' + ') || null)}
         </>
       )
     case 'pelota_parada':

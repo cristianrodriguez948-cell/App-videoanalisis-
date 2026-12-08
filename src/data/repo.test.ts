@@ -47,7 +47,7 @@ describe('persistencia', () => {
 describe('orígenes predefinidos', () => {
   it('trae los orígenes de jugada predefinidos', async () => {
     const o = await repo.listarOrigenes()
-    expect(o.map((x) => x.nombre)).toEqual(['Pelota parada', 'Penal', 'Transición', 'Ataque organizado', 'Contraataque'])
+    expect(o.map((x) => x.nombre)).toEqual(repo.ORIGENES_PREDEFINIDOS)
   })
 })
 
@@ -158,10 +158,10 @@ describe('orígenes', () => {
     const id = await repo.crearOrigen('Error rival')
     await repo.moverOrigen(id, -1)
     const o = await repo.listarOrigenes()
-    expect(o.map((x) => x.nombre).slice(-2)).toEqual(['Error rival', 'Contraataque'])
+    expect(o.map((x) => x.nombre).slice(-2)).toEqual(['Error rival', 'Pelota dividida'])
     await expect(repo.eliminarOrigen(o[0].id)).rejects.toThrow('predefinidos')
     await repo.eliminarOrigen(id)
-    expect((await repo.listarOrigenes()).length).toBe(5)
+    expect((await repo.listarOrigenes()).length).toBe(repo.ORIGENES_PREDEFINIDOS.length)
   })
 })
 
@@ -177,6 +177,6 @@ describe('respaldo', () => {
 
     const j = await repo.listarJugadores()
     expect(j[0]).toMatchObject({ apellido: 'Suárez', fecha_nacimiento: '1987-01-24', equipo_actual: 'Nacional', numero_actual: 9 })
-    expect((await repo.listarOrigenes()).length).toBe(5)
+    expect((await repo.listarOrigenes()).length).toBe(repo.ORIGENES_PREDEFINIDOS.length)
   })
 })

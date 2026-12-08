@@ -47,7 +47,7 @@ describe('partidos', () => {
     const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen, goles_local: 2, goles_visitante: 0 })
     const gol = {
       tipo: 'remate' as const, equipo_id: b.nac, minuto: 10, tiempo: '1T' as const, jugador_id: b.suarez,
-      resultado: 'gol' as const, ubicacion: null, origen_id: 'o1', asistencia_id: null, pierna: 'derecha' as const, habil: 'habil' as const,
+      resultado: 'gol' as const, ubicacion: null, origen_ids: ['o1'], asistencia_id: null, pierna: 'derecha' as const, habil: 'habil' as const,
       jugada: [
         { tipo: 'pase' as const, desde: { x: 50, y: 50 }, hasta: { x: 75, y: 40 }, jugador_id: null },
         { tipo: 'remate' as const, desde: { x: 80, y: 50 }, hasta: { x: 100, y: 50 }, jugador_id: b.suarez },
@@ -59,8 +59,12 @@ describe('partidos', () => {
     // El lugar del remate sale de la línea roja: x=80 → zona 14 (central, afuera del área)
     const rem = p.eventos[0]
     expect(rem.tipo === 'remate' && zonaDe(rem.ubicacion)).toBe(14)
+    // Varios orígenes en un mismo gol; un evento viejo con un solo origen también se lee
+    await pa.actualizarEvento(id, rem.id, { ...gol, origen_ids: ['o1', 'o2'] })
+    expect(pa.origenesDe((await pa.obtenerPartido(id))!.eventos[0])).toEqual(['o1', 'o2'])
+    expect(pa.origenesDe({ ...rem, origen_ids: undefined, origen_id: 'o1' } as never)).toEqual(['o1'])
     // Gol en contra de Pérez: cuenta para Nacional
-    await pa.agregarEvento(id, { tipo: 'gol_en_contra', equipo_id: b.nac, minuto: 5, tiempo: '2T', jugador_id: b.perez, origen_id: null })
+    await pa.agregarEvento(id, { tipo: 'gol_en_contra', equipo_id: b.nac, minuto: 5, tiempo: '2T', jugador_id: b.perez, origen_ids: [] })
     p = (await pa.obtenerPartido(id))!
     expect(pa.avisoConsistencia(p)).toBeNull()
     expect(p.eventos.map((e) => e.tipo)).toEqual(['remate', 'gol_en_contra'])
@@ -105,7 +109,7 @@ describe('estadísticas', () => {
     const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen, goles_local: 1, goles_visitante: 0 })
     const remate = (resultado: 'gol' | 'afuera', x: number, y: number) => ({
       tipo: 'remate' as const, equipo_id: b.nac, minuto: 1, tiempo: '1T' as const, jugador_id: b.suarez, resultado,
-      ubicacion: { x, y }, jugada: [], pierna: 'izquierda' as const, habil: 'inhabil' as const, origen_id: null, asistencia_id: null,
+      ubicacion: { x, y }, jugada: [], pierna: 'izquierda' as const, habil: 'inhabil' as const, origen_ids: [], asistencia_id: null,
     })
     await pa.agregarEvento(id, remate('gol', 95, 50))
     await pa.agregarEvento(id, remate('afuera', 80, 10))
@@ -116,6 +120,7 @@ describe('estadísticas', () => {
     expect(e.zonas.favor.goles[17]).toBe(1)
     expect(e.zonas.favor.remates[13]).toBe(1)
     expect(e.zonas.contra.pelota_parada[16]).toBe(1)
+    expect(e.origenes).toEqual([{ origen: 'Sin indicar', favor: 1, contra: 0 }])
     expect(e.piernas).toMatchObject({ izquierda: 1, inhabil: 1 })
   })
 })

@@ -811,7 +811,7 @@ export async function quitarAsignacion(id: Id): Promise<void> {
 // ============ orígenes de jugada ============
 
 /** Lista inicial: se carga en la base de datos una sola vez, al publicar la app. */
-export const ORIGENES_PREDEFINIDOS = ['Pelota parada', 'Penal', 'Transición', 'Ataque organizado', 'Contraataque']
+export const ORIGENES_PREDEFINIDOS = ['Pelota parada', 'Penal', 'Transición', 'Ataque organizado', 'Contraataque', 'Centro', 'Pase al espacio', 'Pelota dividida']
 
 export async function listarOrigenes(): Promise<OrigenJugada[]> {
   return a()

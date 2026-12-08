@@ -3,7 +3,7 @@
  * así cualquier corrección en un partido se refleja enseguida.
  */
 import { almacen } from '../db/almacen'
-import { aListado, esJugado, ordenPartidos, todosLosPartidos, type Evento, type PartidoListado, type PartidoR } from './partidos'
+import { aListado, esJugado, origenesDe, ordenPartidos, todosLosPartidos, type Evento, type PartidoListado, type PartidoR } from './partidos'
 import type { Id } from './tipos'
 import { conteoZonas, zonaDe } from '../lib/zonas'
 
@@ -224,11 +224,14 @@ function sumarOrigenes(mapa: Map<string, GolesPorOrigen>, p: PartidoR, equipoId:
   for (const e of p.eventos ?? []) {
     const esGol = (e.tipo === 'remate' && e.resultado === 'gol') || e.tipo === 'gol_en_contra'
     if (!esGol) continue
-    const origen = fila('origenes', e.origen_id)?.nombre ?? 'Sin indicar'
-    const g = mapa.get(origen) ?? { origen, favor: 0, contra: 0 }
-    if (e.equipo_id === equipoId) g.favor++
-    else g.contra++
-    mapa.set(origen, g)
+    // Un gol con varios orígenes suma en cada uno.
+    const nombres = origenesDe(e).map((id) => fila('origenes', id)?.nombre).filter((n): n is string => !!n)
+    for (const origen of nombres.length ? nombres : ['Sin indicar']) {
+      const g = mapa.get(origen) ?? { origen, favor: 0, contra: 0 }
+      if (e.equipo_id === equipoId) g.favor++
+      else g.contra++
+      mapa.set(origen, g)
+    }
   }
 }
 

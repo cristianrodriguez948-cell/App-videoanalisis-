@@ -48,16 +48,19 @@ export interface EventoRemate extends EventoBase {
   jugada: Tramo[]
   pierna: Pierna | null
   habil: Habilidad | null
-  origen_id: Id | null
+  /** Orígenes de la jugada (se pueden marcar varios, ej.: Contraataque + Centro). */
+  origen_ids: Id[]
   asistencia_id: Id | null
 }
 export interface EventoGolEnContra extends EventoBase {
   tipo: 'gol_en_contra'
-  origen_id: Id | null
+  /** Orígenes de la jugada (se pueden marcar varios, ej.: Contraataque + Centro). */
+  origen_ids: Id[]
 }
 export interface EventoSituacion extends EventoBase {
   tipo: 'situacion_clara'
-  origen_id: Id | null
+  /** Orígenes de la jugada (se pueden marcar varios, ej.: Contraataque + Centro). */
+  origen_ids: Id[]
 }
 export interface EventoPelotaParada extends EventoBase {
   tipo: 'pelota_parada'
@@ -459,6 +462,20 @@ export async function guardarAlineacion(partidoId: Id, equipoId: Id, al: Alineac
 
 // ============ Eventos ============
 
+/** Orígenes de un evento (incluye los guardados con la versión anterior, que tenían uno solo). */
+export function origenesDe(e: Evento | DatosEvento): Id[] {
+  if (!('origen_ids' in e) && !('origen_id' in e)) return []
+  const viejo = (e as { origen_id?: Id | null }).origen_id
+  const ids = ('origen_ids' in e ? e.origen_ids : null) ?? []
+  return [...new Set([...ids, ...(viejo ? [viejo] : [])])].filter(Boolean)
+}
+
+function limpiarOrigenes<T extends DatosEvento>(base: T): Id[] {
+  const ids = origenesDe(base)
+  delete (base as { origen_id?: unknown }).origen_id
+  return ids
+}
+
 function validarEvento(p: PartidoR, d: DatosEvento): DatosEvento {
   if (d.equipo_id !== p.equipo_local_id && d.equipo_id !== p.equipo_visitante_id) throw new ErrorUsuario('Elegí el equipo.')
   const minuto = entero(d.minuto, 130, 'El minuto debe ser un número entre 0 y 130.')
@@ -481,13 +498,13 @@ function validarEvento(p: PartidoR, d: DatosEvento): DatosEvento {
         ubicacion: tramoRemate?.desde ?? base.ubicacion ?? null,
         pierna: base.pierna || null,
         habil: base.pierna === 'derecha' || base.pierna === 'izquierda' ? base.habil || null : null,
-        origen_id: base.origen_id || null,
+        origen_ids: limpiarOrigenes(base),
         asistencia_id: base.resultado === 'gol' ? base.asistencia_id || null : null,
       }
     }
     case 'gol_en_contra':
     case 'situacion_clara':
-      return { ...base, origen_id: base.origen_id || null }
+      return { ...base, origen_ids: limpiarOrigenes(base) }
     case 'pelota_parada':
       if (!base.subtipo) throw new ErrorUsuario('Elegí el tipo de pelota parada.')
       if (!['nada', 'remate', 'gol'].includes(base.resultado)) throw new ErrorUsuario('Elegí cómo terminó la jugada.')
