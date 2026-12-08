@@ -1,3 +1,5 @@
+import { BotonPdf } from "./BotonPdf";
+import { informeJugador } from "../data/informes";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { almacen } from "../db/almacen";
@@ -117,6 +119,7 @@ export function EstadisticasJugador({ jugadorId }: { jugadorId: Id }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900">Estadísticas</h2>
         <div className="flex flex-wrap gap-3">
+          <BotonPdf crear={() => informeJugador(jugadorId, { temporada_id: temporada, equipo_id: equipo })} />
           {temporadas.length > 1 && (
             <Selector
               value={temporada}

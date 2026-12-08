@@ -1,7 +1,6 @@
 import {
   BarChart3,
   CalendarDays,
-  Clapperboard,
   ClipboardList,
   Home,
   Settings,
@@ -27,7 +26,6 @@ const GRUPOS: { titulo?: string; items: ItemMenu[] }[] = [
     items: [
       { a: '/partidos', texto: 'Partidos', icono: ClipboardList },
       { a: '/estadisticas', texto: 'Estadísticas', icono: BarChart3 },
-      { a: '/etiquetado', texto: 'Etiquetado', icono: Clapperboard },
     ],
   },
   {

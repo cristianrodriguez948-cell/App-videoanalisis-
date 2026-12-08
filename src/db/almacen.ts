@@ -18,8 +18,6 @@ export const TABLAS = [
   'asignaciones',
   'origenes',
   'partidos',
-  'botoneras',
-  'analisis',
 ] as const
 
 export type Tabla = (typeof TABLAS)[number]

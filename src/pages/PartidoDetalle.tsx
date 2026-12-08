@@ -43,6 +43,8 @@ import {
   TituloSeccion,
   Vacio,
 } from '../components/ui'
+import { BotonPdf } from '../components/BotonPdf'
+import { informePartido } from '../data/informes'
 import { contadoresPartido, pelotaParadaPorTipo, soloTiempo } from '../data/estadisticas'
 import { metricasDe, porBanda, porTramo } from '../data/patrones'
 import { GraficoBandas, GraficoTramos, SelectorMetrica } from '../components/Graficos'
@@ -138,6 +140,7 @@ export function PartidoDetalle() {
         }
         acciones={
           <>
+            <BotonPdf crear={() => informePartido(p.id)} />
             <Boton
               onClick={() => accion.ejecutar(() => deshacer(p.id))}
               disabled={!puedeDeshacer(p.id) || accion.ocupado}

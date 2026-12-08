@@ -41,11 +41,12 @@ interface Descargas {
 }
 
 /** Ofrece un archivo para descargar. Devuelve false si no se pudo. */
-export async function descargarArchivo(nombre: string, contenido: string): Promise<boolean> {
+export async function descargarArchivo(nombre: string, contenido: string | Blob): Promise<boolean> {
+  const blob = typeof contenido === 'string' ? new Blob([contenido], { type: 'application/json' }) : contenido
   const d = await usarCapacidad<Descargas>('downloads')
   if (d) {
     try {
-      await d.save({ filename: nombre, data: new Blob([contenido], { type: 'application/json' }) })
+      await d.save({ filename: nombre, data: blob })
       return true
     } catch {
       return false
@@ -53,7 +54,7 @@ export async function descargarArchivo(nombre: string, contenido: string): Promi
   }
   if (dentroDeClaude()) return false
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([contenido], { type: 'application/json' }))
+  a.href = URL.createObjectURL(blob)
   a.download = nombre
   a.click()
   URL.revokeObjectURL(a.href)

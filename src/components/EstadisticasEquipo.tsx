@@ -1,3 +1,5 @@
+import { BotonPdf } from './BotonPdf'
+import { informeEquipo } from '../data/informes'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import {
@@ -145,6 +147,7 @@ export function EstadisticasEquipo({ equipoId, nombreEquipo = 'El equipo' }: { e
             />
           </div>
           <div className="ml-auto flex items-end gap-2">
+            <BotonPdf crear={() => informeEquipo(equipoId, filtro)} />
             {hayFiltros && (
               <Boton variante="fantasma" onClick={() => setFiltro(FILTRO_VACIO)}>
                 Quitar filtros

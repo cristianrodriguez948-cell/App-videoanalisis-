@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { FILAS_CONTADORES, cifra } from '../components/EstadisticasEquipo'
 import { Boton, Cargando, Celda, Encabezado, Escudo, Etiqueta, Opciones, Pestanas, Selector, Tabla, Tarjeta, TituloSeccion, Vacio } from '../components/ui'
+import { BotonPdf } from '../components/BotonPdf'
+import { informeCampeonato } from '../data/informes'
 import { estadisticasCampeonato } from '../data/estadisticas'
 import type { PartidoListado } from '../data/partidos'
 import * as repo from '../data/repo'
@@ -40,9 +42,12 @@ export function CampeonatoDetalle() {
             : `Temporada ${c.temporada_nombre}`
         }
         acciones={
-          <Boton variante="primario" onClick={() => setNuevo(true)}>
-            <Plus size={15} /> Nuevo partido
-          </Boton>
+          <>
+            <BotonPdf crear={() => informeCampeonato(c.id)} />
+            <Boton variante="primario" onClick={() => setNuevo(true)}>
+              <Plus size={15} /> Nuevo partido
+            </Boton>
+          </>
         }
       />
 
