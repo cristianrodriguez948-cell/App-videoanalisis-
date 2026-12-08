@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react'
 import type { Tiempo } from '../data/partidos'
 import type { Id } from '../data/tipos'
 import {
+  VELOCIDADES,
   ajustar,
   cambiarCronometro,
+  cambiarVelocidad,
   cronometroNuevo,
   empezarTiempo,
   fijar,
@@ -15,6 +17,7 @@ import {
   obtenerCronometro,
   pausar,
   segundosActuales,
+  textoVelocidad,
   useCronometro,
 } from '../lib/cronometro'
 import { Boton } from './ui'
@@ -30,6 +33,15 @@ export function empezarEnVivo(partidoId: Id) {
   cambiarCronometro(partidoId, cronometroNuevo())
 }
 
+const AJUSTES: [number, string][] = [
+  [-60, "−1'"],
+  [-10, '−10″'],
+  [-5, '−5″'],
+  [5, '+5″'],
+  [10, '+10″'],
+  [60, "+1'"],
+]
+
 const CLASE_AJUSTE = 'rounded-md border border-slate-600 px-2 py-1 text-xs font-medium tabular-nums text-slate-200 hover:bg-slate-700'
 
 /** Barra del modo en vivo: reloj grande, pausa, primer/segundo tiempo y ajustes finos. */
@@ -38,17 +50,24 @@ export function BarraEnVivo({ partidoId }: { partidoId: Id }) {
   const [editando, setEditando] = useState<string | null>(null)
   const poner = (f: Parameters<typeof cambiarCronometro>[1]) => cambiarCronometro(partidoId, f)
 
-  // Barra espaciadora: pausar o seguir (cuando no se está escribiendo ni hay una ventana abierta).
+  // Teclado (cuando no se está escribiendo ni hay una ventana abierta):
+  // barra espaciadora pausa o sigue; flechas ← → atrasan o adelantan 5 segundos (con Mayúscula, 1 minuto).
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return
+      if (![' ', 'ArrowLeft', 'ArrowRight'].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return
       const el = document.activeElement
       if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
       if (document.querySelector('[role="dialog"]')) return
-      e.preventDefault()
-      ;(el as HTMLElement | null)?.blur?.()
       const actual = obtenerCronometro(partidoId)
-      if (actual) cambiarCronometro(partidoId, actual.desde === null ? marchar(actual) : pausar(actual))
+      if (!actual) return
+      e.preventDefault()
+      if (e.key === ' ') {
+        ;(el as HTMLElement | null)?.blur?.()
+        cambiarCronometro(partidoId, actual.desde === null ? marchar(actual) : pausar(actual))
+      } else {
+        const paso = e.shiftKey ? 60 : 5
+        cambiarCronometro(partidoId, ajustar(actual, e.key === 'ArrowLeft' ? -paso : paso))
+      }
     }
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
@@ -75,7 +94,7 @@ export function BarraEnVivo({ partidoId }: { partidoId: Id }) {
             <button
               key={t}
               type="button"
-              onClick={() => t !== c.tiempo && poner(empezarTiempo(t))}
+              onClick={() => t !== c.tiempo && poner(empezarTiempo(t, c.velocidad ?? 1))}
               className={`rounded-md px-3 py-1 font-medium ${t === c.tiempo ? 'bg-white text-slate-900' : 'text-slate-300 hover:text-white'}`}
               title={t === '1T' ? 'Primer tiempo (arranca en 00:00)' : 'Segundo tiempo (arranca en 45:00)'}
             >
@@ -120,19 +139,28 @@ export function BarraEnVivo({ partidoId }: { partidoId: Id }) {
           {corriendo ? 'Pausar' : segundos === 0 || segundos === 45 * 60 ? 'Arrancar' : 'Seguir'}
         </button>
 
-        <div className="flex items-center gap-1.5">
-          <button type="button" className={CLASE_AJUSTE} onClick={() => poner(ajustar(c, -60))}>
-            −1'
-          </button>
-          <button type="button" className={CLASE_AJUSTE} onClick={() => poner(ajustar(c, -5))}>
-            −5″
-          </button>
-          <button type="button" className={CLASE_AJUSTE} onClick={() => poner(ajustar(c, 5))}>
-            +5″
-          </button>
-          <button type="button" className={CLASE_AJUSTE} onClick={() => poner(ajustar(c, 60))}>
-            +1'
-          </button>
+        <div className="flex items-center gap-1" title="Atrasar o adelantar el reloj">
+          {AJUSTES.map(([delta, texto]) => (
+            <button key={delta} type="button" className={CLASE_AJUSTE} onClick={() => poner(ajustar(c, delta))}>
+              {texto}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1" title="Velocidad del reloj (para seguir un video acelerado o en cámara lenta)">
+          <span className="mr-1 text-xs text-slate-400">Velocidad</span>
+          {VELOCIDADES.map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => poner(cambiarVelocidad(c, v))}
+              className={`rounded-md px-2 py-1 text-xs font-semibold tabular-nums ${
+                (c.velocidad ?? 1) === v ? 'bg-sky-400 text-slate-900' : 'border border-slate-600 text-slate-200 hover:bg-slate-700'
+              }`}
+            >
+              {textoVelocidad(v)}
+            </button>
+          ))}
         </div>
 
         <button
@@ -145,7 +173,7 @@ export function BarraEnVivo({ partidoId }: { partidoId: Id }) {
       </div>
       <p className="mt-2 text-xs text-slate-400">
         Al tocar una tecla de la botonera se anota el minuto del reloj ({minutoDe(segundos)}' {c.tiempo}). Barra espaciadora: pausar o
-        seguir. Tocá el reloj para poner la hora exacta.
+        seguir. Flechas ← →: atrasar o adelantar 5″ (con Mayúscula, 1'). Tocá el reloj para poner la hora exacta.
       </p>
     </div>
   )
@@ -155,7 +183,7 @@ export function BotonEnVivo({ partidoId }: { partidoId: Id }) {
   const { c } = useCronometro(partidoId)
   if (c) return null
   return (
-    <Boton onClick={() => empezarEnVivo(partidoId)} title="Anotar mientras mirás el partido, con un cronómetro que marca el minuto">
+    <Boton variante="primario" onClick={() => empezarEnVivo(partidoId)} title="Anotar mientras mirás el partido, con un cronómetro que marca el minuto">
       <Timer size={15} /> Etiquetar en vivo
     </Boton>
   )

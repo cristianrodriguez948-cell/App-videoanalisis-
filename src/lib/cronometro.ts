@@ -12,15 +12,20 @@ export interface EstadoCronometro {
   segundos: number
   /** Momento (ms) en que se puso en marcha; null si está en pausa. */
   desde: number | null
+  /** Velocidad del reloj (1 = normal; 2 = el doble de rápido, para seguir un video acelerado). */
+  velocidad?: number
 }
+
+export const VELOCIDADES = [0.05, 0.5, 1, 2, 3]
 
 export const INICIO_TIEMPO: Record<Tiempo, number> = { '1T': 0, '2T': 45 * 60 }
 
-export const cronometroNuevo = (): EstadoCronometro => ({ tiempo: '1T', segundos: 0, desde: null })
+export const cronometroNuevo = (): EstadoCronometro => ({ tiempo: '1T', segundos: 0, desde: null, velocidad: 1 })
 
 /** Segundos que marca el reloj en este momento. */
 export function segundosActuales(c: EstadoCronometro, ahora = Date.now()): number {
-  return Math.max(0, c.segundos + (c.desde === null ? 0 : Math.floor((ahora - c.desde) / 1000)))
+  const corrido = c.desde === null ? 0 : ((ahora - c.desde) / 1000) * (c.velocidad ?? 1)
+  return Math.max(0, Math.floor(c.segundos + corrido))
 }
 
 /** El minuto que se anota: el que marca el reloj (12:40 → 12'). */
@@ -37,13 +42,12 @@ export function marchar(c: EstadoCronometro, ahora = Date.now()): EstadoCronomet
 }
 
 export function pausar(c: EstadoCronometro, ahora = Date.now()): EstadoCronometro {
-  return c.desde === null ? c : { ...c, segundos: segundosActuales(c, ahora), desde: null }
+  return c.desde === null ? c : { ...c, segundos: exactos(c, ahora), desde: null }
 }
 
 /** Suma o resta segundos (para emparejar con el reloj de la tele o el video). */
 export function ajustar(c: EstadoCronometro, delta: number, ahora = Date.now()): EstadoCronometro {
-  const actual = segundosActuales(c, ahora)
-  const nuevo = Math.max(0, actual + delta)
+  const nuevo = Math.max(0, exactos(c, ahora) + delta)
   return { ...c, segundos: nuevo, desde: c.desde === null ? null : ahora }
 }
 
@@ -52,9 +56,23 @@ export function fijar(c: EstadoCronometro, segundos: number, ahora = Date.now())
   return { ...c, segundos: Math.max(0, segundos), desde: c.desde === null ? null : ahora }
 }
 
-/** Cambia de tiempo: el reloj vuelve al inicio de ese tiempo, en pausa (se pone en marcha con el pitazo). */
-export function empezarTiempo(t: Tiempo): EstadoCronometro {
-  return { tiempo: t, segundos: INICIO_TIEMPO[t], desde: null }
+/** Cambia la velocidad sin saltos: lo corrido hasta ahora queda a la velocidad anterior. */
+export function cambiarVelocidad(c: EstadoCronometro, velocidad: number, ahora = Date.now()): EstadoCronometro {
+  return { ...c, segundos: exactos(c, ahora), desde: c.desde === null ? null : ahora, velocidad }
+}
+
+/** Segundos con decimales (para no perder fracciones al cambiar la velocidad). */
+function exactos(c: EstadoCronometro, ahora: number): number {
+  return Math.max(0, c.segundos + (c.desde === null ? 0 : ((ahora - c.desde) / 1000) * (c.velocidad ?? 1)))
+}
+
+/** Cambia de tiempo: el reloj vuelve al inicio de ese tiempo, en pausa (se pone en marcha con el pitazo). Mantiene la velocidad. */
+export function empezarTiempo(t: Tiempo, velocidad = 1): EstadoCronometro {
+  return { tiempo: t, segundos: INICIO_TIEMPO[t], desde: null, velocidad }
+}
+
+export function textoVelocidad(v: number): string {
+  return `x${String(v).replace('.', ',')}`
 }
 
 /** Entiende «12», «12:30» o «12.30». */
@@ -113,7 +131,7 @@ export function useCronometro(partidoId: Id) {
   const corriendo = !!c && c.desde !== null
   useEffect(() => {
     if (!corriendo) return
-    const t = setInterval(() => setAhora(Date.now()), 500)
+    const t = setInterval(() => setAhora(Date.now()), 200)
     return () => clearInterval(t)
   }, [corriendo])
   return { c, segundos: c ? segundosActuales(c, Math.max(ahora, c.desde ?? 0)) : 0, corriendo }
