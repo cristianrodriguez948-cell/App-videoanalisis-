@@ -342,12 +342,15 @@ export async function generarPartido(p: PartidoR, r: Azar = Math.random): Promis
       const m = momento(r)
       const termino = pesado(r, [['nada', 70], ['remate', 30]] as ['nada' | 'remate', number][])
       pelotaParada(eq, m, 'corner', termino, deCampo(r, eq, false))
-      if (termino === 'remate')
-        remate(eq, m, pesado(r, [['atajada', 1], ['afuera', 2]] as ['atajada' | 'afuera', number][]), {
+      if (termino === 'remate') {
+        const res = pesado(r, [['atajada', 1], ['afuera', 2]] as ['atajada' | 'afuera', number][])
+        remate(eq, m, res, {
           ubicacion: { x: decimal(r, 88, 96), y: decimal(r, 35, 65) },
           pierna: 'cabeza',
           origen_ids: ['pelota-parada'],
         })
+        if (res === 'afuera') pelotaParada(rival, m, 'saque_arco', 'nada', rival.golero)
+      }
     }
     for (let i = entre(r, 1, 4); i > 0; i--) {
       const sub = pesado(r, [['falta_lateral', 3], ['falta_frontal', 2], ['falta_lejana', 3]] as [SubtipoPelotaParada, number][])
