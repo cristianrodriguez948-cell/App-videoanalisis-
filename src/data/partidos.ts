@@ -101,6 +101,8 @@ export interface PartidoR {
   tecnico_local_id: Id | null
   tecnico_visitante_id: Id | null
   estado: 'jugado' | 'pendiente'
+  /** true: el resultado sale solo de los goles registrados. false (o sin dato): se carga a mano. */
+  marcador_auto?: boolean
   notas: string | null
   alineaciones: Record<Id, Alineacion> | null
   eventos: Evento[]
@@ -133,6 +135,7 @@ export interface Partido extends PartidoListado {
   tecnico_local_nombre: string | null
   tecnico_visitante_nombre: string | null
   notas: string | null
+  marcador_auto: boolean
   alineaciones: Record<Id, Alineacion>
   eventos: Evento[]
 }
@@ -267,6 +270,7 @@ export async function obtenerPartido(id: Id): Promise<Partido | null> {
     tecnico_local_nombre: nombrePersona('tecnicos', p.tecnico_local_id),
     tecnico_visitante_nombre: nombrePersona('tecnicos', p.tecnico_visitante_id),
     notas: p.notas ?? null,
+    marcador_auto: !!p.marcador_auto,
     alineaciones: structuredClone(p.alineaciones ?? {}),
     eventos: ordenarEventos(structuredClone(p.eventos ?? [])),
   }
@@ -331,7 +335,7 @@ export function golesSegunEventos(p: Pick<PartidoR, 'equipo_local_id' | 'equipo_
 
 /** Aviso si los goles registrados como eventos no coinciden con el resultado cargado. */
 export function avisoConsistencia(p: Partido): string | null {
-  if (!p.jugado || !p.eventos.length) return null
+  if (p.marcador_auto || !p.jugado || !p.eventos.length) return null
   const g = golesSegunEventos(p)
   if (g.local === p.goles_local && g.visitante === p.goles_visitante) return null
   return `El resultado es ${p.goles_local}-${p.goles_visitante}, pero los goles registrados suman ${g.local}-${g.visitante}.`
@@ -350,6 +354,8 @@ export interface DatosPartido {
   tecnico_local_id?: Id | null
   tecnico_visitante_id?: Id | null
   notas?: string | null
+  /** true: el resultado se calcula con los goles registrados (los goles de arriba se ignoran). */
+  marcador_auto?: boolean
 }
 
 function entero(v: number | string | null | undefined, max: number, mensaje: string): number | null {
@@ -367,8 +373,9 @@ function validarPartido(d: DatosPartido) {
   if (!equipo(d.equipo_local_id) || !equipo(d.equipo_visitante_id)) throw new ErrorUsuario('Uno de los equipos no existe.')
   const fecha = opcional(d.fecha)
   if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new ErrorUsuario('La fecha no es válida.')
-  const goles_local = entero(d.goles_local, 50, 'Los goles deben ser un número entre 0 y 50.')
-  const goles_visitante = entero(d.goles_visitante, 50, 'Los goles deben ser un número entre 0 y 50.')
+  const auto = !!d.marcador_auto
+  const goles_local = auto ? null : entero(d.goles_local, 50, 'Los goles deben ser un número entre 0 y 50.')
+  const goles_visitante = auto ? null : entero(d.goles_visitante, 50, 'Los goles deben ser un número entre 0 y 50.')
   if ((goles_local === null) !== (goles_visitante === null)) {
     throw new ErrorUsuario('Completá los goles de los dos equipos (o dejá los dos vacíos si todavía no se jugó).')
   }
@@ -383,13 +390,37 @@ function validarPartido(d: DatosPartido) {
     tecnico_local_id: d.tecnico_local_id || null,
     tecnico_visitante_id: d.tecnico_visitante_id || null,
     estado: goles_local === null ? ('pendiente' as const) : ('jugado' as const),
+    marcador_auto: auto,
     notas: opcional(d.notas),
   }
 }
 
+/**
+ * Con marcador automático, el resultado es la suma de los goles registrados
+ * (remates con resultado «Gol» y goles en contra). Sin eventos, el partido figura sin jugar.
+ */
+function conMarcador(p: PartidoR): PartidoR {
+  if (!p.marcador_auto) return p
+  const hay = (p.eventos ?? []).length > 0
+  const g = golesSegunEventos(p)
+  return {
+    ...p,
+    goles_local: hay ? g.local : null,
+    goles_visitante: hay ? g.visitante : null,
+    estado: hay ? 'jugado' : 'pendiente',
+  }
+}
+
+/** Pasar un partido a marcador automático (o volver a cargarlo a mano, conservando el resultado actual). */
+export async function cambiarMarcadorAutomatico(id: Id, auto: boolean): Promise<void> {
+  const p = partidoR(id)
+  if (!p) throw new ErrorUsuario('El partido no existe.')
+  await guardarPartido({ ...p, marcador_auto: auto })
+}
+
 export async function crearPartido(d: DatosPartido): Promise<Id> {
   const id = nuevoId()
-  const fila: PartidoR = { id, ...validarPartido(d), alineaciones: null, eventos: [], creado_en: new Date().toISOString() }
+  const fila = conMarcador({ id, ...validarPartido(d), alineaciones: null, eventos: [], creado_en: new Date().toISOString() })
   await a().aplicar([{ tabla: 'partidos', fila: fila as unknown as Fila }])
   return id
 }
@@ -426,7 +457,7 @@ async function guardarPartido(nuevo: PartidoR) {
     if (pila.length > 30) pila.shift()
     historial.set(nuevo.id, pila)
   }
-  const cambio: Cambio = { tabla: 'partidos', fila: nuevo as unknown as Fila }
+  const cambio: Cambio = { tabla: 'partidos', fila: conMarcador(nuevo) as unknown as Fila }
   await a().aplicar([cambio])
 }
 

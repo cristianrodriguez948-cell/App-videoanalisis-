@@ -74,6 +74,33 @@ describe('partidos', () => {
     await expect(repo.eliminarJugador(b.suarez)).rejects.toThrow()
   })
 
+  it('con marcador automático, solo suman los remates que fueron gol', async () => {
+    const b = await base()
+    const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen, marcador_auto: true })
+    expect((await pa.obtenerPartido(id))!.jugado).toBe(false)
+    const remate = (resultado: 'gol' | 'atajada') => ({
+      tipo: 'remate' as const, equipo_id: b.nac, minuto: 1, tiempo: '1T' as const, jugador_id: b.suarez, resultado,
+      ubicacion: null, jugada: [], pierna: null, habil: null, origen_ids: [], asistencia_id: null,
+    })
+    await pa.agregarEvento(id, remate('atajada'))
+    let p = (await pa.obtenerPartido(id))!
+    expect([p.goles_local, p.goles_visitante]).toEqual([0, 0])
+    const gol = await pa.agregarEvento(id, remate('gol'))
+    await pa.agregarEvento(id, { tipo: 'gol_en_contra', equipo_id: b.pen, minuto: 9, tiempo: '2T', jugador_id: b.suarez, origen_ids: [] })
+    p = (await pa.obtenerPartido(id))!
+    expect([p.goles_local, p.goles_visitante]).toEqual([1, 1])
+    expect(pa.avisoConsistencia(p)).toBeNull()
+    await pa.eliminarEvento(id, gol)
+    p = (await pa.obtenerPartido(id))!
+    expect([p.goles_local, p.goles_visitante]).toEqual([0, 1])
+    // Un partido con resultado a mano se puede pasar a automático
+    const otro = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.def, goles_local: 3, goles_visitante: 0 })
+    await pa.agregarEvento(otro, remate('gol'))
+    expect((await pa.obtenerPartido(otro))!.goles_local).toBe(3)
+    await pa.cambiarMarcadorAutomatico(otro, true)
+    expect((await pa.obtenerPartido(otro))!.goles_local).toBe(1)
+  })
+
   it('guarda alineaciones sin jugadores repetidos', async () => {
     const b = await base()
     const id = await pa.crearPartido({ campeonato_id: b.c, equipo_local_id: b.nac, equipo_visitante_id: b.pen })

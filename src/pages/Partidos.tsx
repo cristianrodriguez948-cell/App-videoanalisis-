@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Boton, Campo, Cargando, Encabezado, Entrada, ModalFormulario, Selector, Tarjeta, Vacio } from '../components/ui'
+import { Boton, Campo, Cargando, Encabezado, Entrada, ModalFormulario, Opciones, Selector, Tarjeta, Vacio } from '../components/ui'
 import { crearPartido, actualizarPartido, listarPartidos, tecnicoSugerido, type Partido, type PartidoListado } from '../data/partidos'
 import * as repo from '../data/repo'
 import type { Id } from '../data/tipos'
@@ -121,6 +121,8 @@ export function FormPartido({
   const [fecha, setFecha] = useState(partido?.fecha ?? '')
   const [local, setLocal] = useState(partido?.equipo_local_id ?? '')
   const [visitante, setVisitante] = useState(partido?.equipo_visitante_id ?? '')
+  // Partidos nuevos: el resultado sale de los goles registrados. Los ya cargados conservan su modo.
+  const [auto, setAuto] = useState(partido ? partido.marcador_auto : true)
   const [golesL, setGolesL] = useState(partido?.goles_local?.toString() ?? '')
   const [golesV, setGolesV] = useState(partido?.goles_visitante?.toString() ?? '')
   const [tecL, setTecL] = useState(partido?.tecnico_local_id ?? '')
@@ -148,6 +150,7 @@ export function FormPartido({
       equipo_visitante_id: visitante,
       goles_local: golesL,
       goles_visitante: golesV,
+      marcador_auto: auto,
       tecnico_local_id: tecL,
       tecnico_visitante_id: tecV,
       notas,
@@ -212,17 +215,36 @@ export function FormPartido({
         </Campo>
         <Campo etiqueta="Día (opcional)">{(id) => <Entrada id={id} type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />}</Campo>
       </div>
-      <div className="grid grid-cols-[1fr_4.5rem_4.5rem_1fr] items-end gap-3">
+      <div className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-slate-600">Resultado</span>
+        <Opciones
+          valor={auto ? 'auto' : 'mano'}
+          onCambio={(v) => setAuto(v === 'auto')}
+          opciones={[
+            { valor: 'auto', texto: 'Según los goles que registre' },
+            { valor: 'mano', texto: 'Cargarlo a mano' },
+          ]}
+        />
+      </div>
+      <div className={`grid items-end gap-3 ${auto ? 'grid-cols-2' : 'grid-cols-[1fr_4.5rem_4.5rem_1fr]'}`}>
         <Campo etiqueta="Local">{selectorEquipo(local, setLocal, visitante)}</Campo>
-        <Campo etiqueta="Goles">
-          {(id) => <Entrada id={id} type="number" min={0} value={golesL} onChange={(e) => setGolesL(e.target.value)} className="text-center" />}
-        </Campo>
-        <Campo etiqueta="Goles">
-          {(id) => <Entrada id={id} type="number" min={0} value={golesV} onChange={(e) => setGolesV(e.target.value)} className="text-center" />}
-        </Campo>
+        {!auto && (
+          <>
+            <Campo etiqueta="Goles">
+              {(id) => <Entrada id={id} type="number" min={0} value={golesL} onChange={(e) => setGolesL(e.target.value)} className="text-center" />}
+            </Campo>
+            <Campo etiqueta="Goles">
+              {(id) => <Entrada id={id} type="number" min={0} value={golesV} onChange={(e) => setGolesV(e.target.value)} className="text-center" />}
+            </Campo>
+          </>
+        )}
         <Campo etiqueta="Visitante">{selectorEquipo(visitante, setVisitante, local)}</Campo>
       </div>
-      <p className="-mt-2 text-xs text-slate-500">Si el partido todavía no se jugó, dejá los goles vacíos.</p>
+      <p className="-mt-2 text-xs text-slate-500">
+        {auto
+          ? 'El marcador se arma solo: suma un gol cada vez que registres un remate con resultado «Gol» (o un gol en contra).'
+          : 'Si el partido todavía no se jugó, dejá los goles vacíos.'}
+      </p>
       <div className="grid grid-cols-2 gap-3">
         <Campo etiqueta="Técnico local">{selectorTecnico(tecL, setTecL)}</Campo>
         <Campo etiqueta="Técnico visitante">{selectorTecnico(tecV, setTecV)}</Campo>

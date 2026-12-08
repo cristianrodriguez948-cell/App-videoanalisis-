@@ -35,6 +35,7 @@ import {
   jugadoresParaPartido,
   nombreJugadorCorto,
   obtenerPartido,
+  cambiarMarcadorAutomatico,
   origenesDe,
   puedeDeshacer,
   type Alineacion,
@@ -93,6 +94,7 @@ export function PartidoDetalle() {
             </Link>
             {p.jornada !== null && ` · Fecha ${p.jornada}`}
             {p.fecha && ` · ${formatoFecha(p.fecha)}`}
+            {p.marcador_auto && ' · Marcador según los goles registrados'}
             {(p.tecnico_local_nombre || p.tecnico_visitante_nombre) &&
               ` · DT: ${p.tecnico_local_nombre ?? '—'} / ${p.tecnico_visitante_nombre ?? '—'}`}
           </>
@@ -115,10 +117,13 @@ export function PartidoDetalle() {
       {aviso && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <AlertTriangle size={17} className="mt-0.5 shrink-0" />
-          <span>
-            {aviso} Revisá si falta registrar algún gol (como remate con resultado «Gol» o como gol en contra) o si el resultado está
-            mal cargado.
+          <span className="flex-1">
+            {aviso} Revisá si falta registrar algún gol (un remate con resultado «Gol» o un gol en contra), o pasá el partido a marcador
+            automático para que el resultado salga de los goles registrados.
           </span>
+          <Boton chico onClick={() => accion.ejecutar(() => cambiarMarcadorAutomatico(p.id, true))}>
+            Usar los goles registrados
+          </Boton>
         </div>
       )}
       {accion.error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{accion.error}</div>}
@@ -172,7 +177,6 @@ export function PartidoDetalle() {
 // ---------------- Eventos ----------------
 
 const BOTONES: { texto: string; ev: NuevoEvento }[] = [
-  { texto: 'Gol', ev: { tipo: 'remate', gol: true } },
   { texto: 'Remate', ev: { tipo: 'remate' } },
   { texto: 'Situación clara', ev: { tipo: 'situacion_clara' } },
   { texto: 'Pelota parada', ev: { tipo: 'pelota_parada' } },
@@ -196,7 +200,7 @@ function Eventos({ p }: { p: Partido }) {
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-1 text-xs font-medium uppercase tracking-wide text-slate-500">Registrar</span>
           {BOTONES.map((b) => (
-            <Boton key={b.texto} variante={b.ev.gol ? 'primario' : 'secundario'} onClick={() => setForm({ nuevo: b.ev })}>
+            <Boton key={b.texto} variante={b.ev.tipo === 'remate' ? 'primario' : 'secundario'} onClick={() => setForm({ nuevo: b.ev })}>
               <Plus size={14} /> {b.texto}
             </Boton>
           ))}

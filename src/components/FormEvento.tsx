@@ -74,7 +74,7 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
           tiempo: ultimo?.tiempo ?? '1T',
           minuto: '',
           jugador_id: '',
-          resultado: tipo === 'remate' ? (nuevo?.gol ? 'gol' : 'atajada') : 'nada',
+          resultado: tipo === 'remate' ? (nuevo?.gol ? 'gol' : '') : 'nada',
           subtipo: 'corner',
           color: 'amarilla',
           origen_ids: [],
@@ -233,6 +233,11 @@ export function FormEvento({ p, nuevo, evento, onCerrar }: { p: Partido; nuevo?:
             onCambio={(v) => cambiar({ resultado: v })}
             opciones={(['gol', 'atajada', 'desviada', 'afuera'] as const).map((r) => ({ valor: r, texto: NOMBRE_RESULTADO_REMATE[r] }))}
           />
+          {esGol && (
+            <span className="text-xs text-cancha-700">
+              {p.marcador_auto ? '⚽ Suma un gol en el marcador.' : '⚽ Cuenta como gol (este partido tiene el resultado cargado a mano).'}
+            </span>
+          )}
         </div>
       )}
       {tipo === 'pelota_parada' && (
