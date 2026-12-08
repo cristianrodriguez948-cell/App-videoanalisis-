@@ -7,7 +7,14 @@ import {
   NOMBRE_PELOTA_PARADA,
   type SubtipoPelotaParada,
   aListado,
-  esJugado, origenesDe, ordenPartidos, todosLosPartidos, type Evento, type PartidoListado, type PartidoR,
+  type Tiempo,
+  esJugado,
+  origenesDe,
+  ordenPartidos,
+  todosLosPartidos,
+  type Evento,
+  type PartidoListado,
+  type PartidoR,
 } from './partidos'
 import type { Id } from './tipos'
 import { jugadoresDeEquipo, type StatsJugador } from './jugadoresStats'
@@ -45,7 +52,17 @@ export interface Totales {
 }
 
 function totalesVacios(): Totales {
-  return { pj: 0, g: 0, e: 0, p: 0, gf: 0, gc: 0, dg: 0, pts: 0, rendimiento: 0 }
+  return {
+    pj: 0,
+    g: 0,
+    e: 0,
+    p: 0,
+    gf: 0,
+    gc: 0,
+    dg: 0,
+    pts: 0,
+    rendimiento: 0,
+  }
 }
 
 function sumar(t: Totales, gf: number, gc: number) {
@@ -63,7 +80,10 @@ function sumar(t: Totales, gf: number, gc: number) {
 /** Goles a favor y en contra de un equipo en un partido jugado. */
 function golesDe(p: PartidoR, equipoId: Id) {
   const local = p.equipo_local_id === equipoId
-  return { gf: (local ? p.goles_local : p.goles_visitante) ?? 0, gc: (local ? p.goles_visitante : p.goles_local) ?? 0 }
+  return {
+    gf: (local ? p.goles_local : p.goles_visitante) ?? 0,
+    gc: (local ? p.goles_visitante : p.goles_local) ?? 0,
+  }
 }
 
 // ============ Eventos ============
@@ -244,7 +264,12 @@ export interface Zonas {
   goles: number[]
   pelota_parada: number[]
 }
-export const zonasVacias = (): Zonas => ({ remates: conteoZonas(), al_arco: conteoZonas(), goles: conteoZonas(), pelota_parada: conteoZonas() })
+export const zonasVacias = (): Zonas => ({
+  remates: conteoZonas(),
+  al_arco: conteoZonas(),
+  goles: conteoZonas(),
+  pelota_parada: conteoZonas(),
+})
 
 export function contarZona(z: Zonas, e: Evento) {
   if (e.tipo === 'remate') {
@@ -269,7 +294,15 @@ export interface Piernas {
   habil: number
   inhabil: number
 }
-const piernasVacias = (): Piernas => ({ derecha: 0, izquierda: 0, cabeza: 0, otra: 0, sin_indicar: 0, habil: 0, inhabil: 0 })
+const piernasVacias = (): Piernas => ({
+  derecha: 0,
+  izquierda: 0,
+  cabeza: 0,
+  otra: 0,
+  sin_indicar: 0,
+  habil: 0,
+  inhabil: 0,
+})
 
 function contarPierna(pi: Piernas, e: Evento) {
   if (e.tipo !== 'remate' || e.resultado !== 'gol') return
@@ -288,7 +321,9 @@ function sumarOrigenes(mapa: Map<string, GolesPorOrigen>, p: PartidoR, equipoId:
     const esGol = (e.tipo === 'remate' && e.resultado === 'gol') || e.tipo === 'gol_en_contra'
     if (!esGol) continue
     // Un gol con varios orígenes suma en cada uno.
-    const nombres = origenesDe(e).map((id) => fila('origenes', id)?.nombre).filter((n): n is string => !!n)
+    const nombres = origenesDe(e)
+      .map((id) => fila('origenes', id)?.nombre)
+      .filter((n): n is string => !!n)
     for (const origen of nombres.length ? nombres : ['Sin indicar']) {
       const g = mapa.get(origen) ?? { origen, favor: 0, contra: 0 }
       if (e.equipo_id === equipoId) g.favor++
@@ -335,8 +370,20 @@ export async function estadisticasCampeonato(campeonatoId: Id): Promise<Estadist
   const eventos = new Map<Id, FilaEventosEquipo>()
   for (const id of equipoIds) {
     const eq = fila('equipos', id)
-    tabla.set(id, { equipo_id: id, nombre: eq?.nombre ?? '?', color: eq?.color ?? null, ...totalesVacios() })
-    eventos.set(id, { equipo_id: id, nombre: eq?.nombre ?? '?', color: eq?.color ?? null, partidos: 0, favor: contadoresVacios(), contra: contadoresVacios() })
+    tabla.set(id, {
+      equipo_id: id,
+      nombre: eq?.nombre ?? '?',
+      color: eq?.color ?? null,
+      ...totalesVacios(),
+    })
+    eventos.set(id, {
+      equipo_id: id,
+      nombre: eq?.nombre ?? '?',
+      color: eq?.color ?? null,
+      partidos: 0,
+      favor: contadoresVacios(),
+      contra: contadoresVacios(),
+    })
   }
 
   let goles = 0
@@ -361,9 +408,7 @@ export async function estadisticasCampeonato(campeonatoId: Id): Promise<Estadist
   }
 
   return {
-    posiciones: [...tabla.values()].sort(
-      (x, y) => y.pts - x.pts || y.dg - x.dg || y.gf - x.gf || comparar(x.nombre, y.nombre),
-    ),
+    posiciones: [...tabla.values()].sort((x, y) => y.pts - x.pts || y.dg - x.dg || y.gf - x.gf || comparar(x.nombre, y.nombre)),
     partidos: lista.sort((x, y) => -ordenPartidos(x, y)).map(aListado),
     jugados: lista.filter(esJugado).length,
     goles,
@@ -384,9 +429,23 @@ export interface FiltroEquipo {
   tecnico_id: Id
   /** Solo los últimos N partidos jugados (0 = todos). */
   ultimos: number
+  /** Solo lo que pasó en un tiempo ('' = todo el partido). Los resultados no cambian: es para el juego. */
+  tiempo?: '' | Tiempo
 }
 
-export const FILTRO_VACIO: FiltroEquipo = { condicion: 'todos', temporada_id: '', campeonato_id: '', tecnico_id: '', ultimos: 0 }
+/** El partido con solo los eventos de un tiempo. */
+export function soloTiempo<T extends Pick<PartidoR, 'eventos'>>(p: T, tiempo: '' | Tiempo | undefined): T {
+  return tiempo ? { ...p, eventos: (p.eventos ?? []).filter((e) => e.tiempo === tiempo) } : p
+}
+
+export const FILTRO_VACIO: FiltroEquipo = {
+  condicion: 'todos',
+  temporada_id: '',
+  campeonato_id: '',
+  tecnico_id: '',
+  ultimos: 0,
+  tiempo: '',
+}
 
 export interface Opcion {
   id: Id
@@ -399,8 +458,7 @@ export interface OpcionesFiltro {
   tecnicos: Opcion[]
 }
 
-const delEquipo = (equipoId: Id) =>
-  todosLosPartidos().filter((p) => p.equipo_local_id === equipoId || p.equipo_visitante_id === equipoId)
+const delEquipo = (equipoId: Id) => todosLosPartidos().filter((p) => p.equipo_local_id === equipoId || p.equipo_visitante_id === equipoId)
 
 const tecnicoDe = (p: PartidoR, equipoId: Id) => (p.equipo_local_id === equipoId ? p.tecnico_local_id : p.tecnico_visitante_id)
 
@@ -412,16 +470,26 @@ export async function opcionesFiltroEquipo(equipoId: Id): Promise<OpcionesFiltro
   for (const p of delEquipo(equipoId)) {
     const c = fila('campeonatos', p.campeonato_id)
     if (c) {
-      campeonatos.set(c.id, { id: c.id, nombre: c.nombre, temporada_id: c.temporada_id! })
+      campeonatos.set(c.id, {
+        id: c.id,
+        nombre: c.nombre,
+        temporada_id: c.temporada_id!,
+      })
       const t = fila('temporadas', c.temporada_id)
       if (t) temporadas.set(t.id, { id: t.id, nombre: t.nombre, anio: t.anio ?? 0 })
     }
     const tid = tecnicoDe(p, equipoId)
     const t = fila('tecnicos', tid)
-    if (t) tecnicos.set(t.id, { id: t.id, nombre: `${t.nombre} ${t.apellido ?? ''}`.trim() })
+    if (t)
+      tecnicos.set(t.id, {
+        id: t.id,
+        nombre: `${t.nombre} ${t.apellido ?? ''}`.trim(),
+      })
   }
   return {
-    temporadas: [...temporadas.values()].sort((x, y) => y.anio - x.anio || comparar(x.nombre, y.nombre)).map(({ id, nombre }) => ({ id, nombre })),
+    temporadas: [...temporadas.values()]
+      .sort((x, y) => y.anio - x.anio || comparar(x.nombre, y.nombre))
+      .map(({ id, nombre }) => ({ id, nombre })),
     campeonatos: [...campeonatos.values()].sort((x, y) => comparar(x.nombre, y.nombre)),
     tecnicos: [...tecnicos.values()].sort((x, y) => comparar(x.nombre, y.nombre)),
   }
@@ -477,6 +545,7 @@ function aplicarUltimos(lista: PartidoR[], n: number): PartidoR[] {
 
 export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise<EstadisticasEquipo> {
   const lista = aplicarUltimos(filtrarPartidosEquipo(equipoId, f), f.ultimos ?? 0).sort(ordenPartidos)
+  const listaT = lista.map((p) => soloTiempo(p, f.tiempo))
   const totales = totalesVacios()
   const local = totalesVacios()
   const visitante = totalesVacios()
@@ -505,16 +574,22 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
     sumar(esLocal ? local : visitante, gf, gc)
     if (p.eventos?.length) {
       conEventos++
-      for (const e of p.eventos) {
+      const pt = soloTiempo(p, f.tiempo)
+      for (const e of pt.eventos) {
         const propio = e.equipo_id === equipoId
         contar(propio ? favor : contra, e)
         contarZona(propio ? zonas.favor : zonas.contra, e)
         if (propio) contarPierna(piernas, e)
       }
-      sumarGoleadores(goleadores, p, equipoId)
-      sumarOrigenes(origenes, p, equipoId)
+      sumarGoleadores(goleadores, pt, equipoId)
+      sumarOrigenes(origenes, pt, equipoId)
     }
-    return { ...base, gf, gc, resultado: gf > gc ? 'G' : gf === gc ? 'E' : 'P' }
+    return {
+      ...base,
+      gf,
+      gc,
+      resultado: gf > gc ? 'G' : gf === gc ? 'E' : 'P',
+    }
   })
 
   return {
@@ -529,10 +604,10 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
     origenes: [...origenes.values()].sort((x, y) => y.favor + y.contra - (x.favor + x.contra)),
     zonas,
     piernas,
-    base: lista.filter((p) => esJugado(p) && p.eventos?.length),
+    base: lista.filter((p) => esJugado(p) && p.eventos?.length).map((p) => soloTiempo(p, f.tiempo)),
     metricas: metricasDe(lista),
-    patrones: patronesAcumulados(lista, equipoId),
-    avisos: avisosEquipo(equipoId, lista, partidos, {
+    patrones: patronesAcumulados(listaT, equipoId),
+    avisos: avisosEquipo(equipoId, listaT, partidos, {
       local,
       visitante,
       favor,
@@ -541,8 +616,8 @@ export async function estadisticasEquipo(equipoId: Id, f: FiltroEquipo): Promise
       goleadores: [...goleadores.values()],
       origenes: [...origenes.values()],
     }),
-    pelota_parada_tipos: pelotaParadaPorTipo(lista, equipoId),
-    jugadores: jugadoresDeEquipo(lista, equipoId),
+    pelota_parada_tipos: pelotaParadaPorTipo(listaT, equipoId),
+    jugadores: jugadoresDeEquipo(lista, equipoId, f.tiempo || undefined),
   }
 }
 
@@ -591,9 +666,21 @@ function avisosEquipo(
   const ganados = racha((r) => r === 'G')
   const sinPerder = racha((r) => r !== 'P')
   const sinGanar = racha((r) => r !== 'G')
-  if (ganados >= 3) avisos.push({ tono: 'bueno', texto: `Ganó los últimos ${ganados} partidos.` })
-  else if (sinPerder >= 3) avisos.push({ tono: 'bueno', texto: `Lleva ${sinPerder} partidos sin perder.` })
-  if (sinGanar >= 3) avisos.push({ tono: 'alerta', texto: `Lleva ${sinGanar} partidos sin ganar.` })
+  if (ganados >= 3)
+    avisos.push({
+      tono: 'bueno',
+      texto: `Ganó los últimos ${ganados} partidos.`,
+    })
+  else if (sinPerder >= 3)
+    avisos.push({
+      tono: 'bueno',
+      texto: `Lleva ${sinPerder} partidos sin perder.`,
+    })
+  if (sinGanar >= 3)
+    avisos.push({
+      tono: 'alerta',
+      texto: `Lleva ${sinGanar} partidos sin ganar.`,
+    })
 
   // Local / visitante
   if (d.local.pj >= 3 && d.visitante.pj >= 3 && Math.abs(d.local.rendimiento - d.visitante.rendimiento) >= 20) {
@@ -667,8 +754,16 @@ function avisosEquipo(
     const top = [...tiposPP].sort((x, y) => y[`${lado}_gol`] - x[`${lado}_gol`])[0]
     return top && top[`${lado}_gol`] >= 2 ? ` (${top[`${lado}_gol`]} de ${top.nombre.toLowerCase()})` : ''
   }
-  if (d.contra.pp_gol >= 2) avisos.push({ tono: 'alerta', texto: `Le hicieron ${d.contra.pp_gol} goles en jugadas de pelota parada${deDonde('contra')}.` })
-  if (d.favor.pp_gol >= 2) avisos.push({ tono: 'bueno', texto: `Hizo ${d.favor.pp_gol} goles en jugadas de pelota parada${deDonde('favor')}.` })
+  if (d.contra.pp_gol >= 2)
+    avisos.push({
+      tono: 'alerta',
+      texto: `Le hicieron ${d.contra.pp_gol} goles en jugadas de pelota parada${deDonde('contra')}.`,
+    })
+  if (d.favor.pp_gol >= 2)
+    avisos.push({
+      tono: 'bueno',
+      texto: `Hizo ${d.favor.pp_gol} goles en jugadas de pelota parada${deDonde('favor')}.`,
+    })
   // Un tipo de pelota parada que seguido termina en remate o gol
   for (const t of tiposPP) {
     for (const lado of ['contra', 'favor'] as const) {
@@ -689,7 +784,10 @@ function avisosEquipo(
   const golesPropios = d.goleadores.reduce((a, g) => a + g.goles, 0)
   const goleador = [...d.goleadores].sort((x, y) => y.goles - x.goles)[0]
   if (goleador && golesPropios >= 3 && pct(goleador.goles, golesPropios) >= 40) {
-    avisos.push({ tono: 'info', texto: `${goleador.nombre} hizo ${goleador.goles} de los ${golesPropios} goles registrados (${pct(goleador.goles, golesPropios)}%).` })
+    avisos.push({
+      tono: 'info',
+      texto: `${goleador.nombre} hizo ${goleador.goles} de los ${golesPropios} goles registrados (${pct(goleador.goles, golesPropios)}%).`,
+    })
   }
 
   // Patrones propios que se repiten en varios partidos

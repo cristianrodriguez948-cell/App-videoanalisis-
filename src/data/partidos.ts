@@ -340,7 +340,13 @@ export async function jugadoresParaPartido(partidoId: Id, equipoId: Id): Promise
   return [...numeros.entries()]
     .map(([jugador_id, numero]) => {
       const j = a().fila<Nombrado>('jugadores', jugador_id)
-      return { jugador_id, numero, nombre: j?.nombre ?? '?', apellido: j?.apellido ?? '', pie: j?.pie ?? null }
+      return {
+        jugador_id,
+        numero,
+        nombre: j?.nombre ?? '?',
+        apellido: j?.apellido ?? '',
+        pie: j?.pie ?? null,
+      }
     })
     .sort((x, y) => (x.numero ?? 999) - (y.numero ?? 999) || comparar(x.apellido, y.apellido))
 }
@@ -350,7 +356,10 @@ export function golesSegunEventos(p: Pick<PartidoR, 'equipo_local_id' | 'equipo_
   const goles = (eq: Id) =>
     (p.eventos ?? []).filter((e) => e.equipo_id === eq && ((e.tipo === 'remate' && e.resultado === 'gol') || e.tipo === 'gol_en_contra'))
       .length
-  return { local: goles(p.equipo_local_id), visitante: goles(p.equipo_visitante_id) }
+  return {
+    local: goles(p.equipo_local_id),
+    visitante: goles(p.equipo_visitante_id),
+  }
 }
 
 /** Aviso si los goles registrados como eventos no coinciden con el resultado cargado. */
@@ -440,7 +449,13 @@ export async function cambiarMarcadorAutomatico(id: Id, auto: boolean): Promise<
 
 export async function crearPartido(d: DatosPartido): Promise<Id> {
   const id = nuevoId()
-  const fila = conMarcador({ id, ...validarPartido(d), alineaciones: null, eventos: [], creado_en: new Date().toISOString() })
+  const fila = conMarcador({
+    id,
+    ...validarPartido(d),
+    alineaciones: null,
+    eventos: [],
+    creado_en: new Date().toISOString(),
+  })
   await a().aplicar([{ tabla: 'partidos', fila: fila as unknown as Fila }])
   return id
 }
@@ -477,7 +492,10 @@ async function guardarPartido(nuevo: PartidoR) {
     if (pila.length > 30) pila.shift()
     historial.set(nuevo.id, pila)
   }
-  const cambio: Cambio = { tabla: 'partidos', fila: conMarcador(nuevo) as unknown as Fila }
+  const cambio: Cambio = {
+    tabla: 'partidos',
+    fila: conMarcador(nuevo) as unknown as Fila,
+  }
   await a().aplicar([cambio])
 }
 
@@ -533,13 +551,15 @@ function validarEvento(p: PartidoR, d: DatosEvento): DatosEvento {
   if (d.tiempo !== '1T' && d.tiempo !== '2T') throw new ErrorUsuario('Elegí el tiempo (1T o 2T).')
   const base = { ...d, minuto, jugador_id: d.jugador_id || null }
   switch (base.tipo) {
-    case 'remate':
-    {
+    case 'remate': {
       if (!['gol', 'atajada', 'desviada', 'afuera'].includes(base.resultado)) throw new ErrorUsuario('Elegí el resultado del remate.')
       if (base.asistencia_id && base.asistencia_id === base.jugador_id) {
         throw new ErrorUsuario('El que asiste no puede ser el mismo que remata.')
       }
-      const jugada = (base.jugada ?? []).map((t) => ({ ...t, jugador_id: t.jugador_id || null }))
+      const jugada = (base.jugada ?? []).map((t) => ({
+        ...t,
+        jugador_id: t.jugador_id || null,
+      }))
       // El lugar del remate es donde empieza la línea roja (si se dibujó).
       const tramoRemate = jugada.find((t) => t.tipo === 'remate')
       const { recuperacion: _r, inicio: _i, ...resto } = base as typeof base & { recuperacion?: unknown; inicio?: unknown }
@@ -569,7 +589,11 @@ function validarEvento(p: PartidoR, d: DatosEvento): DatosEvento {
       return base
     case 'patron':
       if (!(p.patrones ?? []).some((x) => x.id === base.patron_id)) throw new ErrorUsuario('Ese patrón ya no existe en este partido.')
-      return { ...base, ubicacion: base.ubicacion ?? null, nota: opcional(base.nota) }
+      return {
+        ...base,
+        ubicacion: base.ubicacion ?? null,
+        nota: opcional(base.nota),
+      }
     default:
       throw new ErrorUsuario('Tipo de evento desconocido.')
   }
@@ -589,13 +613,19 @@ export async function actualizarEvento(partidoId: Id, eventoId: Id, d: DatosEven
   if (!p) throw new ErrorUsuario('El partido no existe.')
   if (!p.eventos?.some((e) => e.id === eventoId)) throw new ErrorUsuario('El evento no existe.')
   const ev = { ...validarEvento(p, d), id: eventoId } as Evento
-  await guardarPartido({ ...p, eventos: p.eventos.map((e) => (e.id === eventoId ? ev : e)) })
+  await guardarPartido({
+    ...p,
+    eventos: p.eventos.map((e) => (e.id === eventoId ? ev : e)),
+  })
 }
 
 export async function eliminarEvento(partidoId: Id, eventoId: Id): Promise<void> {
   const p = partidoR(partidoId)
   if (!p) throw new ErrorUsuario('El partido no existe.')
-  await guardarPartido({ ...p, eventos: (p.eventos ?? []).filter((e) => e.id !== eventoId) })
+  await guardarPartido({
+    ...p,
+    eventos: (p.eventos ?? []).filter((e) => e.id !== eventoId),
+  })
 }
 
 // ============ Textos ============
@@ -624,22 +654,88 @@ function validarNombrePatron(p: PartidoR, nombre: string, id?: Id): string {
   return n
 }
 
+function colorLibre(patrones: Patron[], preferido?: string): string {
+  const usados = new Set(patrones.map((x) => x.color))
+  if (preferido && !usados.has(preferido)) return preferido
+  return COLORES_PATRON.find((c) => !usados.has(c)) ?? COLORES_PATRON[patrones.length % COLORES_PATRON.length]
+}
+
+/** Si el nombre ya se usó en otro partido, se mantiene el mismo color. */
+function colorHabitual(nombre: string): string | undefined {
+  const n = nombre.trim().toLowerCase()
+  for (const p of todosLosPartidos()) {
+    const pt = (p.patrones ?? []).find((x) => x.nombre.trim().toLowerCase() === n)
+    if (pt) return pt.color
+  }
+  return undefined
+}
+
 export async function agregarPatron(partidoId: Id, nombre: string): Promise<Id> {
   const p = partidoR(partidoId)
   if (!p) throw new ErrorUsuario('El partido no existe.')
   const patrones = p.patrones ?? []
-  const usados = new Set(patrones.map((x) => x.color))
-  const color = COLORES_PATRON.find((c) => !usados.has(c)) ?? COLORES_PATRON[patrones.length % COLORES_PATRON.length]
+  const n = validarNombrePatron(p, nombre)
   const id = nuevoId()
-  await guardarPartido({ ...p, patrones: [...patrones, { id, nombre: validarNombrePatron(p, nombre), color }] })
+  await guardarPartido({
+    ...p,
+    patrones: [...patrones, { id, nombre: n, color: colorLibre(patrones, colorHabitual(n)) }],
+  })
   return id
+}
+
+export interface PatronHabitual {
+  nombre: string
+  color: string
+  /** En cuántos partidos se usó. */
+  partidos: number
+}
+
+/** Patrones usados en otros partidos (los más usados primero), que todavía no están en este. */
+export function patronesHabituales(partidoId: Id): PatronHabitual[] {
+  const p = partidoR(partidoId)
+  const ya = new Set((p?.patrones ?? []).map((x) => x.nombre.trim().toLowerCase()))
+  const m = new Map<string, PatronHabitual>()
+  for (const otro of todosLosPartidos()) {
+    if (otro.id === partidoId) continue
+    for (const pt of otro.patrones ?? []) {
+      const clave = pt.nombre.trim().toLowerCase()
+      if (ya.has(clave)) continue
+      const h = m.get(clave) ?? {
+        nombre: pt.nombre.trim(),
+        color: pt.color,
+        partidos: 0,
+      }
+      h.partidos++
+      m.set(clave, h)
+    }
+  }
+  return [...m.values()].sort((x, y) => y.partidos - x.partidos || x.nombre.localeCompare(y.nombre, 'es'))
+}
+
+/** Agrega de una vez varios patrones (por ejemplo, los habituales). */
+export async function agregarPatrones(partidoId: Id, nombres: string[]): Promise<void> {
+  const p = partidoR(partidoId)
+  if (!p) throw new ErrorUsuario('El partido no existe.')
+  const patrones = [...(p.patrones ?? [])]
+  for (const nombre of nombres) {
+    const n = validarNombrePatron({ ...p, patrones }, nombre)
+    patrones.push({
+      id: nuevoId(),
+      nombre: n,
+      color: colorLibre(patrones, colorHabitual(n)),
+    })
+  }
+  await guardarPartido({ ...p, patrones })
 }
 
 export async function renombrarPatron(partidoId: Id, patronId: Id, nombre: string): Promise<void> {
   const p = partidoR(partidoId)
   if (!p) throw new ErrorUsuario('El partido no existe.')
   const n = validarNombrePatron(p, nombre, patronId)
-  await guardarPartido({ ...p, patrones: (p.patrones ?? []).map((x) => (x.id === patronId ? { ...x, nombre: n } : x)) })
+  await guardarPartido({
+    ...p,
+    patrones: (p.patrones ?? []).map((x) => (x.id === patronId ? { ...x, nombre: n } : x)),
+  })
 }
 
 /** Borra el patrón y las veces que se anotó. */
@@ -658,8 +754,16 @@ export const NOMBRE_RESULTADO_REMATE: Record<ResultadoRemate, string> = {
   desviada: 'Desviada',
   afuera: 'Afuera',
 }
-export const NOMBRE_PIERNA: Record<Pierna, string> = { derecha: 'Derecha', izquierda: 'Izquierda', cabeza: 'Cabeza', otra: 'Otra' }
-export const NOMBRE_HABIL: Record<Habilidad, string> = { habil: 'Pierna hábil', inhabil: 'Pierna inhábil' }
+export const NOMBRE_PIERNA: Record<Pierna, string> = {
+  derecha: 'Derecha',
+  izquierda: 'Izquierda',
+  cabeza: 'Cabeza',
+  otra: 'Otra',
+}
+export const NOMBRE_HABIL: Record<Habilidad, string> = {
+  habil: 'Pierna hábil',
+  inhabil: 'Pierna inhábil',
+}
 
 /** Hábil o inhábil según el pie del jugador (si está cargado en su ficha). */
 export function habilidadSegunPie(pie: JugadorPartido['pie'], pierna: Pierna | null): Habilidad | null {

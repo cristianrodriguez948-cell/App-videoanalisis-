@@ -1,4 +1,18 @@
-import { AlertTriangle, ArrowLeft, ArrowLeftRight, CircleAlert, Flag, Pencil, Plus, RectangleVertical, Settings2, Target, Trash2, Undo2, Zap } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowLeftRight,
+  CircleAlert,
+  Flag,
+  Pencil,
+  Plus,
+  RectangleVertical,
+  Settings2,
+  Target,
+  Trash2,
+  Undo2,
+  Zap,
+} from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Cancha, type Linea, type Marca } from '../components/Cancha'
@@ -21,6 +35,7 @@ import {
   Modal,
   Etiqueta,
   ModalFormulario,
+  Opciones,
   Pestanas,
   Selector,
   Tabla,
@@ -28,7 +43,7 @@ import {
   TituloSeccion,
   Vacio,
 } from '../components/ui'
-import { contadoresPartido, pelotaParadaPorTipo } from '../data/estadisticas'
+import { contadoresPartido, pelotaParadaPorTipo, soloTiempo } from '../data/estadisticas'
 import { metricasDe, porBanda, porTramo } from '../data/patrones'
 import { GraficoBandas, GraficoTramos, SelectorMetrica } from '../components/Graficos'
 import {
@@ -45,10 +60,13 @@ import {
   nombreJugadorCorto,
   obtenerPartido,
   agregarPatron,
+  agregarPatrones,
+  patronesHabituales,
   renombrarPatron,
   eliminarPatron,
   type Patron,
   type TipoEvento,
+  type Tiempo,
   cambiarMarcadorAutomatico,
   origenesDe,
   puedeDeshacer,
@@ -67,7 +85,12 @@ import { FormPartido } from './Partidos'
 
 type Vista = 'eventos' | 'alineaciones' | 'resumen'
 
-const COLOR_RESULTADO = { gol: '#16a34a', atajada: '#f59e0b', desviada: '#94a3b8', afuera: '#e2e8f0' }
+const COLOR_RESULTADO = {
+  gol: '#16a34a',
+  atajada: '#f59e0b',
+  desviada: '#94a3b8',
+  afuera: '#e2e8f0',
+}
 
 export function PartidoDetalle() {
   const { id } = useParams() as { id: Id }
@@ -115,7 +138,11 @@ export function PartidoDetalle() {
         }
         acciones={
           <>
-            <Boton onClick={() => accion.ejecutar(() => deshacer(p.id))} disabled={!puedeDeshacer(p.id) || accion.ocupado} title="Deshacer el último cambio de este partido">
+            <Boton
+              onClick={() => accion.ejecutar(() => deshacer(p.id))}
+              disabled={!puedeDeshacer(p.id) || accion.ocupado}
+              title="Deshacer el último cambio de este partido"
+            >
               <Undo2 size={15} /> Deshacer
             </Boton>
             <Boton onClick={() => setEditando(true)}>
@@ -142,8 +169,8 @@ export function PartidoDetalle() {
       )}
       {p.datos_azar && (
         <div className="mb-4 rounded-lg border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm text-violet-800">
-          <b>Datos de prueba:</b> los eventos y alineaciones de este partido son inventados (respetan el resultado y los goleadores).
-          Se borran todos juntos desde Configuración.
+          <b>Datos de prueba:</b> los eventos y alineaciones de este partido son inventados (respetan el resultado y los goleadores). Se
+          borran todos juntos desde Configuración.
         </div>
       )}
       {accion.error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{accion.error}</div>}
@@ -179,8 +206,11 @@ export function PartidoDetalle() {
         titulo="Eliminar partido"
         texto={
           <>
-            ¿Eliminar el partido <b>{p.local_nombre} - {p.visitante_nombre}</b> con sus alineaciones y {p.eventos.length} eventos? No
-            se puede deshacer.
+            ¿Eliminar el partido{' '}
+            <b>
+              {p.local_nombre} - {p.visitante_nombre}
+            </b>{' '}
+            con sus alineaciones y {p.eventos.length} eventos? No se puede deshacer.
           </>
         }
         onCerrar={() => setBorrando(false)}
@@ -198,11 +228,28 @@ export function PartidoDetalle() {
 
 type Icono = typeof Target
 
-const BOTONES: { texto: string; ayuda?: string; tipo: TipoEvento; icono: Icono; destacado?: boolean }[] = [
-  { texto: 'Remate', ayuda: 'Gol, atajada, desviada o afuera', tipo: 'remate', icono: Target, destacado: true },
+const BOTONES: {
+  texto: string
+  ayuda?: string
+  tipo: TipoEvento
+  icono: Icono
+  destacado?: boolean
+}[] = [
+  {
+    texto: 'Remate',
+    ayuda: 'Gol, atajada, desviada o afuera',
+    tipo: 'remate',
+    icono: Target,
+    destacado: true,
+  },
   { texto: 'Situación clara', tipo: 'situacion_clara', icono: Zap },
   { texto: 'Pelota parada', tipo: 'pelota_parada', icono: Flag },
-  { texto: 'Gol en contra', ayuda: 'Lo hizo un jugador de este equipo', tipo: 'gol_en_contra', icono: CircleAlert },
+  {
+    texto: 'Gol en contra',
+    ayuda: 'Lo hizo un jugador de este equipo',
+    tipo: 'gol_en_contra',
+    icono: CircleAlert,
+  },
   { texto: 'Tarjeta', tipo: 'tarjeta', icono: RectangleVertical },
   { texto: 'Cambio', tipo: 'cambio', icono: ArrowLeftRight },
 ]
@@ -213,9 +260,12 @@ const CLASE_TECLA =
 /** Botonera para anotar: una por equipo, cada tecla abre el evento con el equipo ya elegido. */
 function Botonera({ p, onElegir }: { p: Partido; onElegir: (ev: NuevoEvento) => void }) {
   const [nuevoPatron, setNuevoPatron] = useState(false)
+  const accionHabituales = useAccion()
+  const habituales = p.patrones.length === 0 ? patronesHabituales(p.id) : []
   const enVivo = !!useCronometro(p.id).c
   const [editando, setEditando] = useState(false)
-  const cuenta = (eq: Id, patronId: Id) => p.eventos.filter((e) => e.tipo === 'patron' && e.patron_id === patronId && e.equipo_id === eq).length
+  const cuenta = (eq: Id, patronId: Id) =>
+    p.eventos.filter((e) => e.tipo === 'patron' && e.patron_id === patronId && e.equipo_id === eq).length
 
   return (
     <div className="mb-4 space-y-2">
@@ -235,7 +285,12 @@ function Botonera({ p, onElegir }: { p: Partido; onElegir: (ev: NuevoEvento) => 
                     key={b.tipo}
                     type="button"
                     title={b.ayuda}
-                    onClick={() => onElegir({ tipo: b.tipo, equipo_id: b.tipo === 'gol_en_contra' ? rival : eq })}
+                    onClick={() =>
+                      onElegir({
+                        tipo: b.tipo,
+                        equipo_id: b.tipo === 'gol_en_contra' ? rival : eq,
+                      })
+                    }
                     className={`${CLASE_TECLA} ${
                       b.destacado
                         ? 'border-cancha-700 bg-cancha-700 text-white hover:bg-cancha-800'
@@ -250,7 +305,13 @@ function Botonera({ p, onElegir }: { p: Partido; onElegir: (ev: NuevoEvento) => 
                   <button
                     key={pt.id}
                     type="button"
-                    onClick={() => onElegir({ tipo: 'patron', patron_id: pt.id, equipo_id: eq })}
+                    onClick={() =>
+                      onElegir({
+                        tipo: 'patron',
+                        patron_id: pt.id,
+                        equipo_id: eq,
+                      })
+                    }
                     className={`${CLASE_TECLA} relative border-2 bg-white text-slate-800 hover:bg-slate-50`}
                     style={{ borderColor: pt.color }}
                   >
@@ -283,6 +344,31 @@ function Botonera({ p, onElegir }: { p: Partido; onElegir: (ev: NuevoEvento) => 
             ? 'Tocá una tecla: el minuto lo pone el reloj. Apretá Enter para guardar.'
             : 'Tocá una tecla, escribí el minuto y apretá Enter para guardar.'}
         </span>
+        {p.patrones.length === 0 && habituales.length > 0 && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 font-medium text-cancha-700 hover:underline"
+            onClick={() =>
+              accionHabituales.ejecutar(() =>
+                agregarPatrones(
+                  p.id,
+                  habituales.slice(0, 6).map((h) => h.nombre),
+                ),
+              )
+            }
+            title={habituales
+              .slice(0, 6)
+              .map((h) => h.nombre)
+              .join(', ')}
+          >
+            <Plus size={13} /> Usar los patrones habituales (
+            {habituales
+              .slice(0, 6)
+              .map((h) => h.nombre)
+              .join(', ')}
+            )
+          </button>
+        )}
         {p.patrones.length > 0 && (
           <button type="button" className="inline-flex items-center gap-1 hover:text-slate-800" onClick={() => setEditando(true)}>
             <Settings2 size={13} /> Editar patrones de este partido
@@ -298,6 +384,7 @@ function Botonera({ p, onElegir }: { p: Partido; onElegir: (ev: NuevoEvento) => 
 function FormPatron({ p, onCerrar }: { p: Partido; onCerrar: () => void }) {
   const [nombre, setNombre] = useState('')
   const { ejecutar, ocupado, error } = useAccion()
+  const habituales = patronesHabituales(p.id)
   return (
     <ModalFormulario
       titulo="Nuevo patrón"
@@ -312,9 +399,59 @@ function FormPatron({ p, onCerrar }: { p: Partido; onCerrar: () => void }) {
     >
       <Campo etiqueta="¿Qué querés contar en este partido?">
         {(id) => (
-          <Entrada id={id} value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej.: Pérdida en salida, Presión tras pérdida" autoFocus />
+          <Entrada
+            id={id}
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            placeholder="Ej.: Pérdida en salida, Presión tras pérdida"
+            autoFocus
+          />
         )}
       </Campo>
+      {habituales.length > 0 && (
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-slate-600">O elegí uno que ya usaste en otros partidos:</div>
+          <div className="flex flex-wrap gap-2">
+            {habituales.map((h) => (
+              <button
+                key={h.nombre}
+                type="button"
+                disabled={ocupado}
+                onClick={async () => {
+                  if (await ejecutar(() => agregarPatron(p.id, h.nombre))) onCerrar()
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-sm text-slate-700 hover:border-slate-400"
+              >
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: h.color }} />
+                {h.nombre}
+                <span className="text-xs text-slate-400">
+                  {h.partidos} {h.partidos === 1 ? 'partido' : 'partidos'}
+                </span>
+              </button>
+            ))}
+            {habituales.length > 1 && (
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={async () => {
+                  if (
+                    await ejecutar(() =>
+                      agregarPatrones(
+                        p.id,
+                        habituales.map((h) => h.nombre),
+                      ).then(() => true),
+                    )
+                  )
+                    onCerrar()
+                }}
+                className="rounded-full px-3 py-1 text-sm font-medium text-cancha-700 hover:bg-cancha-50"
+              >
+                Agregar todos
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <p className="text-xs text-slate-500">
         Aparece como una tecla más en la botonera de los dos equipos, solo en este partido. Cada vez que la toques queda anotado con el
         minuto y, si querés, el jugador y la zona.
@@ -337,7 +474,9 @@ function EditarPatrones({ p, onCerrar }: { p: Partido; onCerrar: () => void }) {
               defaultValue={pt.nombre}
               onBlur={(e) => e.target.value !== pt.nombre && accion.ejecutar(() => renombrarPatron(p.id, pt.id, e.target.value))}
             />
-            <span className="w-16 shrink-0 text-right text-xs text-slate-500">{veces(pt.id)} {veces(pt.id) === 1 ? 'vez' : 'veces'}</span>
+            <span className="w-16 shrink-0 text-right text-xs text-slate-500">
+              {veces(pt.id)} {veces(pt.id) === 1 ? 'vez' : 'veces'}
+            </span>
             <BotonIcono titulo="Borrar patrón" onClick={() => setBorrando(pt)}>
               <Trash2 size={15} />
             </BotonIcono>
@@ -351,7 +490,8 @@ function EditarPatrones({ p, onCerrar }: { p: Partido; onCerrar: () => void }) {
         texto={
           <>
             ¿Borrar <b>{borrando?.nombre}</b>
-            {borrando && veces(borrando.id) > 0 ? ` y las ${veces(borrando.id)} veces que lo anotaste` : ''}? Si fue un error, podés usar «Deshacer».
+            {borrando && veces(borrando.id) > 0 ? ` y las ${veces(borrando.id)} veces que lo anotaste` : ''}? Si fue un error, podés usar
+            «Deshacer».
           </>
         }
         textoConfirmar="Borrar"
@@ -365,22 +505,69 @@ function EditarPatrones({ p, onCerrar }: { p: Partido; onCerrar: () => void }) {
   )
 }
 
+/** Tiempo que se está anotando en cada partido (se recuerda al cambiar de pestaña). */
+const tiempoAnotando = new Map<Id, Tiempo>()
+
 function Eventos({ p }: { p: Partido }) {
-  const [form, setForm] = useState<{ nuevo?: NuevoEvento; evento?: Evento } | null>(null)
+  const [form, setForm] = useState<{
+    nuevo?: NuevoEvento
+    evento?: Evento
+  } | null>(null)
   const [quitando, setQuitando] = useState<Evento | null>(null)
   const { datos: origenes } = useDatos(repo.listarOrigenes, [])
   const quitar = useAccion()
   const nombreOrigen = (id: Id | null) => origenes?.find((o) => o.id === id)?.nombre
 
-  const porTiempo = (['1T', '2T'] as const).map((t) => ({ t, eventos: p.eventos.filter((e) => e.tiempo === t) }))
+  const porTiempo = (['1T', '2T'] as const).map((t) => ({
+    t,
+    eventos: p.eventos.filter((e) => e.tiempo === t),
+  }))
+  const enVivo = !!useCronometro(p.id).c
+  const [tiempo, setTiempo] = useState<Tiempo>(() => tiempoAnotando.get(p.id) ?? p.eventos[p.eventos.length - 1]?.tiempo ?? '1T')
+  const elegirTiempo = (t: Tiempo) => {
+    tiempoAnotando.set(p.id, t)
+    setTiempo(t)
+  }
 
   return (
     <>
-      <div className="mb-3 flex justify-end">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        {!enVivo ? (
+          <div
+            className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
+            role="group"
+            aria-label="Tiempo que estás anotando"
+          >
+            {(['1T', '2T'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => elegirTiempo(t)}
+                className={`rounded-lg px-5 py-2 text-sm font-semibold transition ${
+                  t === tiempo ? 'bg-slate-900 text-white shadow' : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                {t === '1T' ? 'Primer tiempo' : 'Segundo tiempo'}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span />
+        )}
         <BotonEnVivo partidoId={p.id} />
       </div>
       <BarraEnVivo partidoId={p.id} />
-      <Botonera p={p} onElegir={(ev) => setForm({ nuevo: { ...ev, ...momentoEnVivo(p.id) } })} />
+      <Botonera
+        p={p}
+        onElegir={(ev) => {
+          const vivo = momentoEnVivo(p.id)
+          if (vivo) return setForm({ nuevo: { ...ev, ...vivo } })
+          // Se propone el minuto del último evento de ese tiempo (en el 2T, si no hay nada, el 45).
+          const delTiempo = p.eventos.filter((e) => e.tiempo === tiempo)
+          const ultimo = delTiempo[delTiempo.length - 1]?.minuto ?? (tiempo === '2T' ? 45 : undefined)
+          setForm({ nuevo: { ...ev, tiempo, minuto: ultimo ?? undefined } })
+        }}
+      />
 
       {!p.eventos.length ? (
         <Tarjeta>
@@ -400,7 +587,10 @@ function Eventos({ p }: { p: Partido }) {
                   {eventos.map((e) => {
                     const local = e.equipo_id === p.equipo_local_id
                     return (
-                      <li key={e.id} className={`flex items-center gap-3 px-5 py-2.5 text-sm ${local ? '' : 'flex-row-reverse text-right'}`}>
+                      <li
+                        key={e.id}
+                        className={`flex items-center gap-3 px-5 py-2.5 text-sm ${local ? '' : 'flex-row-reverse text-right'}`}
+                      >
                         <span className="w-10 shrink-0 text-center font-semibold tabular-nums text-slate-500">
                           {e.minuto !== null ? `${e.minuto}'` : '–'}
                         </span>
@@ -486,7 +676,9 @@ function describir(e: Evento, origen: (id: Id | null) => string | undefined, pat
     case 'tarjeta':
       return (
         <>
-          <span className={`mr-1.5 inline-block h-3.5 w-2.5 rounded-sm align-[-2px] ${e.color === 'amarilla' ? 'bg-yellow-400' : 'bg-red-600'}`} />
+          <span
+            className={`mr-1.5 inline-block h-3.5 w-2.5 rounded-sm align-[-2px] ${e.color === 'amarilla' ? 'bg-yellow-400' : 'bg-red-600'}`}
+          />
           {j(e.jugador_id)}
         </>
       )
@@ -596,8 +788,10 @@ function AlineacionEquipo({ p, equipoId }: { p: Partido; equipoId: Id }) {
               <ul className="space-y-0.5 text-sm">
                 {cambios.map((c) => (
                   <li key={c.id}>
-                    <span className="tabular-nums text-slate-500">{c.minuto ?? '–'}' {c.tiempo}</span> · <span className="text-red-500">▼</span>{' '}
-                    {nombreJugadorCorto(c.jugador_id)} <span className="text-cancha-600">▲</span>{' '}
+                    <span className="tabular-nums text-slate-500">
+                      {c.minuto ?? '–'}' {c.tiempo}
+                    </span>{' '}
+                    · <span className="text-red-500">▼</span> {nombreJugadorCorto(c.jugador_id)} <span className="text-cancha-600">▲</span>{' '}
                     {nombreJugadorCorto(c.tipo === 'cambio' ? c.entra_id : null)}
                   </li>
                 ))}
@@ -607,7 +801,14 @@ function AlineacionEquipo({ p, equipoId }: { p: Partido; equipoId: Id }) {
         </div>
       )}
       {editando && (
-        <FormAlineacion p={p} equipoId={equipoId} actual={al} jugadores={jugadores ?? []} color={color} onCerrar={() => setEditando(false)} />
+        <FormAlineacion
+          p={p}
+          equipoId={equipoId}
+          actual={al}
+          jugadores={jugadores ?? []}
+          color={color}
+          onCerrar={() => setEditando(false)}
+        />
       )}
     </Tarjeta>
   )
@@ -637,7 +838,16 @@ function FormAlineacion({
   const num = (id: Id) => jugadores.find((j) => j.jugador_id === id)?.numero ?? null
 
   async function guardar() {
-    if (await ejecutar(() => guardarAlineacion(p.id, equipoId, { sistema, titulares, suplentes }).then(() => true))) onCerrar()
+    if (
+      await ejecutar(() =>
+        guardarAlineacion(p.id, equipoId, {
+          sistema,
+          titulares,
+          suplentes,
+        }).then(() => true),
+      )
+    )
+      onCerrar()
   }
 
   return (
@@ -699,9 +909,7 @@ function FormAlineacion({
                 <input
                   type="checkbox"
                   checked={suplentes.includes(j.jugador_id)}
-                  onChange={(e) =>
-                    setSuplentes((s) => (e.target.checked ? [...s, j.jugador_id] : s.filter((x) => x !== j.jugador_id)))
-                  }
+                  onChange={(e) => setSuplentes((s) => (e.target.checked ? [...s, j.jugador_id] : s.filter((x) => x !== j.jugador_id)))}
                 />
                 <span className="w-5 text-right text-xs tabular-nums text-slate-400">{j.numero ?? ''}</span>
                 <span className="truncate">{j.apellido}</span>
@@ -727,6 +935,26 @@ function FormAlineacion({
 // ---------------- Resumen ----------------
 
 function Resumen({ p }: { p: Partido }) {
+  const [tiempo, setTiempo] = useState<'' | Tiempo>('')
+  return (
+    <div className="space-y-4">
+      {p.eventos.length > 0 && (
+        <Opciones
+          valor={tiempo}
+          onCambio={(t) => setTiempo(t as '' | Tiempo)}
+          opciones={[
+            { valor: '', texto: 'Todo el partido' },
+            { valor: '1T', texto: 'Primer tiempo' },
+            { valor: '2T', texto: 'Segundo tiempo' },
+          ]}
+        />
+      )}
+      <ResumenContenido key={tiempo} p={soloTiempo(p, tiempo)} />
+    </div>
+  )
+}
+
+function ResumenContenido({ p }: { p: Partido }) {
   const { favor, contra } = contadoresPartido(p, p.equipo_local_id)
   const [verJugadas, setVerJugadas] = useState(true)
   const { datos: jl } = useDatos(() => jugadoresParaPartido(p.id, p.equipo_local_id), [p.id, p.equipo_local_id])
@@ -766,17 +994,35 @@ function Resumen({ p }: { p: Partido }) {
     <div className="space-y-6">
       <Tarjeta>
         <TituloSeccion>Números del partido</TituloSeccion>
-        <TablaContadores favor={favor} contra={contra} partidos={1} modo="total" textoFavor={p.local_nombre} textoContra={p.visitante_nombre} />
+        <TablaContadores
+          favor={favor}
+          contra={contra}
+          partidos={1}
+          modo="total"
+          textoFavor={p.local_nombre}
+          textoContra={p.visitante_nombre}
+        />
       </Tarjeta>
       <CuandoYDondePartido p={p} />
       {pelotaParadaPorTipo([p], p.equipo_local_id).length > 0 && (
-        <TablaPelotaParada tipos={pelotaParadaPorTipo([p], p.equipo_local_id)} textoFavor={p.local_nombre} textoContra={p.visitante_nombre} />
+        <TablaPelotaParada
+          tipos={pelotaParadaPorTipo([p], p.equipo_local_id)}
+          textoFavor={p.local_nombre}
+          textoContra={p.visitante_nombre}
+        />
       )}
 
       {p.patrones.length > 0 && (
         <Tarjeta>
           <TituloSeccion>Patrones de este partido</TituloSeccion>
-          <Tabla columnas={['Patrón', { texto: p.local_nombre, clase: 'text-right' }, { texto: p.visitante_nombre, clase: 'text-right' }, 'Minutos']}>
+          <Tabla
+            columnas={[
+              'Patrón',
+              { texto: p.local_nombre, clase: 'text-right' },
+              { texto: p.visitante_nombre, clase: 'text-right' },
+              'Minutos',
+            ]}
+          >
             {p.patrones.map((pt) => {
               const ev = p.eventos.filter((e) => e.tipo === 'patron' && e.patron_id === pt.id)
               const n = (eq: Id) => ev.filter((e) => e.equipo_id === eq).length

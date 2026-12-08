@@ -3,7 +3,7 @@
  * participación en las jugadas dibujadas, pelota parada, tarjetas y patrones.
  */
 import { almacen } from '../db/almacen'
-import { esJugado, ordenPartidos, todosLosPartidos, type Evento, type PartidoR, type Punto } from './partidos'
+import { esJugado, ordenPartidos, todosLosPartidos, type Evento, type PartidoR, type Punto, type Tiempo } from './partidos'
 import type { Id } from './tipos'
 import { tramoDe } from './patrones'
 
@@ -32,7 +32,15 @@ export function presencias(p: Pick<PartidoR, 'alineaciones' | 'eventos'>, equipo
   const r = new Map<Id, Presencia>()
   const al = p.alineaciones?.[equipoId]
   if (!al) return r
-  for (const j of al.titulares) if (j) r.set(j, { titular: true, entro: false, minutos: null, desde: 0, hasta: DURACION })
+  for (const j of al.titulares)
+    if (j)
+      r.set(j, {
+        titular: true,
+        entro: false,
+        minutos: null,
+        desde: 0,
+        hasta: DURACION,
+      })
   const propios = (p.eventos ?? []).filter((e) => e.equipo_id === equipoId)
   for (const e of propios) {
     const m = minutoAbsoluto(e)
@@ -40,7 +48,14 @@ export function presencias(p: Pick<PartidoR, 'alineaciones' | 'eventos'>, equipo
       if (e.jugador_id && r.has(e.jugador_id) && m !== null) r.get(e.jugador_id)!.hasta = m
       if (e.entra_id) {
         const ya = r.get(e.entra_id)
-        if (!ya) r.set(e.entra_id, { titular: false, entro: true, minutos: null, desde: m ?? DURACION, hasta: DURACION })
+        if (!ya)
+          r.set(e.entra_id, {
+            titular: false,
+            entro: true,
+            minutos: null,
+            desde: m ?? DURACION,
+            hasta: DURACION,
+          })
       }
     }
     if (e.tipo === 'tarjeta' && e.color === 'roja' && e.jugador_id && r.has(e.jugador_id) && m !== null) {
@@ -77,7 +92,10 @@ export interface StatsJugador {
   rojas: number
   patrones: number
   /** Lugares desde donde remató (para el mapa). */
-  lugares: { punto: Punto; resultado: 'gol' | 'atajada' | 'desviada' | 'afuera' }[]
+  lugares: {
+    punto: Punto
+    resultado: 'gol' | 'atajada' | 'desviada' | 'afuera'
+  }[]
   /** Tramo de 15 minutos de cada remate (para ver cuándo remata). */
   tramos: { tramo: number; gol: boolean }[]
 }
@@ -111,7 +129,7 @@ const vacio = (jugador_id: Id): StatsJugador => {
 }
 
 /** Suma un partido a las estadísticas de los jugadores de un equipo. Devuelve los que participaron. */
-function sumarPartido(mapa: Map<Id, StatsJugador>, p: PartidoR, equipoId: Id, soloJugador?: Id): Set<Id> {
+function sumarPartido(mapa: Map<Id, StatsJugador>, p: PartidoR, equipoId: Id, soloJugador?: Id, tiempo?: Tiempo): Set<Id> {
   const st = (id: Id) => {
     let s = mapa.get(id)
     if (!s) mapa.set(id, (s = vacio(id)))
@@ -120,8 +138,18 @@ function sumarPartido(mapa: Map<Id, StatsJugador>, p: PartidoR, equipoId: Id, so
   const vale = (id: Id | null | undefined): id is Id => !!id && (!soloJugador || id === soloJugador)
   const jugaron = new Set<Id>()
   const pres = presencias(p, equipoId)
-  for (const [id, x] of pres) {
+  // Con un solo tiempo: los minutos que estuvo en cancha dentro de ese tiempo.
+  const [ini, fin] = tiempo === '1T' ? [0, 45] : tiempo === '2T' ? [45, DURACION] : [0, DURACION]
+  for (const [id, x0] of pres) {
     if (!vale(id)) continue
+    const desde = Math.max(x0.desde, ini)
+    const hasta = Math.min(x0.hasta, fin)
+    if (tiempo && hasta <= desde && !(x0.titular && tiempo === '1T')) continue
+    const x = {
+      ...x0,
+      minutos: Math.max(0, hasta - desde),
+      titular: x0.titular && (tiempo !== '2T' || x0.hasta > 45),
+    }
     // Un suplente que no entró no está en el mapa (solo están titulares y los que entraron).
     jugaron.add(id)
     const s = st(id)
@@ -131,6 +159,7 @@ function sumarPartido(mapa: Map<Id, StatsJugador>, p: PartidoR, equipoId: Id, so
     s.pj_con_minutos++
   }
   for (const e of p.eventos ?? []) {
+    if (tiempo && e.tiempo !== tiempo) continue
     // Gol en contra: lo hizo un jugador del otro equipo.
     if (e.tipo === 'gol_en_contra') {
       if (e.equipo_id !== equipoId && vale(e.jugador_id)) {
@@ -198,9 +227,9 @@ function sumarPartido(mapa: Map<Id, StatsJugador>, p: PartidoR, equipoId: Id, so
 }
 
 /** Estadísticas de todos los jugadores de un equipo en una lista de partidos. */
-export function jugadoresDeEquipo(partidos: PartidoR[], equipoId: Id): StatsJugador[] {
+export function jugadoresDeEquipo(partidos: PartidoR[], equipoId: Id, tiempo?: Tiempo): StatsJugador[] {
   const mapa = new Map<Id, StatsJugador>()
-  for (const p of partidos) if (esJugado(p)) sumarPartido(mapa, p, equipoId)
+  for (const p of partidos) if (esJugado(p)) sumarPartido(mapa, p, equipoId, undefined, tiempo)
   return [...mapa.values()].sort(
     (x, y) => y.goles - x.goles || y.asistencias - x.asistencias || y.minutos - x.minutos || x.nombre.localeCompare(y.nombre, 'es'),
   )

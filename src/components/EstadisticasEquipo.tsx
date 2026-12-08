@@ -25,7 +25,12 @@ import { Boton, Cargando, Celda, Escudo, Opciones, Selector, Tabla, Tarjeta, Tit
 
 type Modo = 'total' | 'promedio'
 
-export const FILAS_CONTADORES: { clave: keyof Contadores; texto: string; favor?: string; contra?: string }[] = [
+export const FILAS_CONTADORES: {
+  clave: keyof Contadores
+  texto: string
+  favor?: string
+  contra?: string
+}[] = [
   { clave: 'goles', texto: 'Goles' },
   { clave: 'goles_1t', texto: 'Goles en el 1er tiempo' },
   { clave: 'goles_2t', texto: 'Goles en el 2do tiempo' },
@@ -41,8 +46,18 @@ export const FILAS_CONTADORES: { clave: keyof Contadores; texto: string; favor?:
   { clave: 'saques_arco', texto: 'Saques de arco' },
   { clave: 'pp_remate', texto: 'Pelota parada que terminó en remate' },
   { clave: 'pp_gol', texto: 'Pelota parada que terminó en gol' },
-  { clave: 'amarillas', texto: 'Tarjetas amarillas', favor: 'Propias', contra: 'Del rival' },
-  { clave: 'rojas', texto: 'Tarjetas rojas', favor: 'Propias', contra: 'Del rival' },
+  {
+    clave: 'amarillas',
+    texto: 'Tarjetas amarillas',
+    favor: 'Propias',
+    contra: 'Del rival',
+  },
+  {
+    clave: 'rojas',
+    texto: 'Tarjetas rojas',
+    favor: 'Propias',
+    contra: 'Del rival',
+  },
 ]
 
 export function cifra(valor: number, partidos: number, modo: Modo): string {
@@ -117,6 +132,18 @@ export function EstadisticasEquipo({ equipoId, nombreEquipo = 'El equipo' }: { e
               ))}
             </Selector>
           </label>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-600">Tiempo</span>
+            <Opciones
+              valor={filtro.tiempo ?? ''}
+              onCambio={(tiempo) => cambiar({ tiempo: tiempo as FiltroEquipo['tiempo'] })}
+              opciones={[
+                { valor: '', texto: 'Todo el partido' },
+                { valor: '1T', texto: '1er tiempo' },
+                { valor: '2T', texto: '2do tiempo' },
+              ]}
+            />
+          </div>
           <div className="ml-auto flex items-end gap-2">
             {hayFiltros && (
               <Boton variante="fantasma" onClick={() => setFiltro(FILTRO_VACIO)}>
@@ -152,7 +179,13 @@ export function EstadisticasEquipo({ equipoId, nombreEquipo = 'El equipo' }: { e
           {filtro.condicion === 'todos' && est.totales.pj > 0 && (
             <Tarjeta>
               <TituloSeccion>Local y visitante</TituloSeccion>
-              <TablaResultados filas={[{ texto: 'De local', t: est.local }, { texto: 'De visitante', t: est.visitante }]} modo={modo} />
+              <TablaResultados
+                filas={[
+                  { texto: 'De local', t: est.local },
+                  { texto: 'De visitante', t: est.visitante },
+                ]}
+                modo={modo}
+              />
             </Tarjeta>
           )}
 
@@ -160,14 +193,14 @@ export function EstadisticasEquipo({ equipoId, nombreEquipo = 'El equipo' }: { e
             <TituloSeccion>Juego (según los eventos registrados)</TituloSeccion>
             {!est.partidos_con_eventos ? (
               <p className="px-5 py-4 text-sm text-slate-500">
-                Todavía no hay eventos registrados en estos partidos. Cuando cargues remates, situaciones claras, pelotas paradas y
-                tarjetas en un partido, acá aparecen los números.
+                Todavía no hay eventos registrados en estos partidos. Cuando cargues remates, situaciones claras, pelotas paradas y tarjetas
+                en un partido, acá aparecen los números.
               </p>
             ) : (
               <>
                 <p className="px-5 pt-3 text-xs text-slate-500">
-                  Basado en {est.partidos_con_eventos} {est.partidos_con_eventos === 1 ? 'partido' : 'partidos'} con eventos
-                  registrados.
+                  Basado en {est.partidos_con_eventos} {est.partidos_con_eventos === 1 ? 'partido' : 'partidos'} con eventos registrados
+                  {filtro.tiempo === '1T' ? ', solo el primer tiempo' : filtro.tiempo === '2T' ? ', solo el segundo tiempo' : ''}.
                 </p>
                 <TablaContadores favor={est.favor} contra={est.contra} partidos={est.partidos_con_eventos} modo={modo} />
               </>
@@ -273,10 +306,19 @@ function Resultados({ t, modo }: { t: Totales; modo: Modo }) {
     { texto: 'Ganados', valor: String(t.g) },
     { texto: 'Empatados', valor: String(t.e) },
     { texto: 'Perdidos', valor: String(t.p) },
-    { texto: modo === 'total' ? 'Goles a favor' : 'Goles a favor por partido', valor: c(t.gf) },
-    { texto: modo === 'total' ? 'Goles en contra' : 'Goles en contra por partido', valor: c(t.gc) },
+    {
+      texto: modo === 'total' ? 'Goles a favor' : 'Goles a favor por partido',
+      valor: c(t.gf),
+    },
+    {
+      texto: modo === 'total' ? 'Goles en contra' : 'Goles en contra por partido',
+      valor: c(t.gc),
+    },
     { texto: 'Diferencia', valor: (t.dg > 0 ? '+' : '') + t.dg },
-    { texto: modo === 'total' ? 'Puntos' : 'Puntos por partido', valor: c(t.pts) },
+    {
+      texto: modo === 'total' ? 'Puntos' : 'Puntos por partido',
+      valor: c(t.pts),
+    },
     { texto: 'Rendimiento', valor: t.pj ? `${t.rendimiento}%` : '–' },
   ]
   return (
@@ -335,7 +377,11 @@ export function TablaContadores({
         <tr key={f.clave}>
           <Celda className="text-slate-700">
             {f.texto}
-            {f.favor && modo === 'total' && <span className="ml-1 text-xs text-slate-400">({f.favor.toLowerCase()} / {f.contra?.toLowerCase()})</span>}
+            {f.favor && modo === 'total' && (
+              <span className="ml-1 text-xs text-slate-400">
+                ({f.favor.toLowerCase()} / {f.contra?.toLowerCase()})
+              </span>
+            )}
           </Celda>
           <Celda className="text-right font-medium tabular-nums">{cifra(favor[f.clave], partidos, modo)}</Celda>
           <Celda className="text-right tabular-nums text-slate-600">{cifra(contra[f.clave], partidos, modo)}</Celda>
@@ -351,7 +397,10 @@ export function TablaContadores({
 }
 
 function TablaPartidos({ partidos }: { partidos: PartidoDeEquipo[] }) {
-  const puntos = (p: PartidoDeEquipo) => (p.resultado === null ? null : (p.resultado === 'G' ? 3 : p.resultado === 'E' ? 1 : 0) * 1000 + ((p.gf ?? 0) - (p.gc ?? 0)) * 10 + (p.gf ?? 0))
+  const puntos = (p: PartidoDeEquipo) =>
+    p.resultado === null
+      ? null
+      : (p.resultado === 'G' ? 3 : p.resultado === 'E' ? 1 : 0) * 1000 + ((p.gf ?? 0) - (p.gc ?? 0)) * 10 + (p.gf ?? 0)
   const { ordenadas, columna } = useOrden(
     partidos,
     {
@@ -445,7 +494,13 @@ export function MapaZonas({ zonas, partidos, modo }: { zonas: { favor: Zonas; co
       </TituloSeccion>
       <div className="space-y-3 p-4">
         <Opciones chico valor={dato} onCambio={setDato} opciones={DATOS_ZONA} />
-        <Cancha zonas={{ numeros: true, valores: mostrados, color: lado === 'favor' ? '#facc15' : '#f87171' }} />
+        <Cancha
+          zonas={{
+            numeros: true,
+            valores: mostrados,
+            color: lado === 'favor' ? '#facc15' : '#f87171',
+          }}
+        />
         <p className="text-xs text-slate-500">
           {lado === 'favor' ? 'Ataca hacia la derecha →.' : 'El rival, atacando hacia la derecha →.'} Total: {total}
           {modo === 'promedio' && ' (los números de la cancha son por partido)'}.
@@ -481,7 +536,12 @@ export function TablaJugadores({ jugadores }: { jugadores: StatsJugador[] }) {
     { clave: 'goles', desc: true },
   )
   const max = Math.max(1, ...jugadores.map((j) => j.minutos))
-  const num = (texto: string, clave: Parameters<typeof columna>[0], titulo?: string) => ({ texto, clase: 'text-right', titulo, ...columna(clave) })
+  const num = (texto: string, clave: Parameters<typeof columna>[0], titulo?: string) => ({
+    texto,
+    clase: 'text-right',
+    titulo,
+    ...columna(clave),
+  })
   const sinMinutos = jugadores.every((j) => !j.pj_con_minutos)
   return (
     <Tarjeta>
@@ -489,7 +549,7 @@ export function TablaJugadores({ jugadores }: { jugadores: StatsJugador[] }) {
       <p className="px-5 pt-3 text-xs text-slate-500">
         {sinMinutos
           ? 'Los minutos salen de las alineaciones y los cambios: cargá la alineación en cada partido para verlos.'
-          : 'Minutos según las alineaciones y los cambios cargados. Tocá una columna para ordenar. «G+A cada 90\'»: goles más asistencias cada 90 minutos (desde 90 minutos jugados).'}
+          : "Minutos según las alineaciones y los cambios cargados. Tocá una columna para ordenar. «G+A cada 90'»: goles más asistencias cada 90 minutos (desde 90 minutos jugados)."}
       </p>
       <Tabla
         columnas={[
@@ -574,7 +634,10 @@ export function TablaPelotaParada({
       </>
     )
   }
-  const col = (texto: string, borde = false) => ({ texto, clase: `text-right ${borde ? 'border-l border-slate-100' : ''}` })
+  const col = (texto: string, borde = false) => ({
+    texto,
+    clase: `text-right ${borde ? 'border-l border-slate-100' : ''}`,
+  })
   return (
     <Tarjeta>
       <TituloSeccion>Pelota parada por tipo</TituloSeccion>
@@ -652,10 +715,21 @@ function LoQueSeRepite({ est }: { est: Est }) {
   const forma = est.partidos
     .filter((p) => p.resultado)
     .slice(0, 10)
-    .map((p) => ({ r: p.resultado!, titulo: `${formatoFecha(p.fecha)} ${p.condicion === 'local' ? 'vs' : 'en'} ${p.rival_nombre}: ${p.gf}-${p.gc}` }))
+    .map((p) => ({
+      r: p.resultado!,
+      titulo: `${formatoFecha(p.fecha)} ${p.condicion === 'local' ? 'vs' : 'en'} ${p.rival_nombre}: ${p.gf}-${p.gc}`,
+    }))
   return (
     <Tarjeta>
-      <TituloSeccion acciones={forma.length > 0 && <span className="flex items-center gap-2 text-xs text-slate-500">Últimos partidos <Forma resultados={forma} /></span>}>
+      <TituloSeccion
+        acciones={
+          forma.length > 0 && (
+            <span className="flex items-center gap-2 text-xs text-slate-500">
+              Últimos partidos <Forma resultados={forma} />
+            </span>
+          )
+        }
+      >
         Lo que se repite
       </TituloSeccion>
       <div className="p-4">
@@ -693,7 +767,9 @@ function CuandoYDonde({ est, equipoId, nombre }: { est: Est; equipoId: Id; nombr
             <GraficoBandas bandas={bandas} favor={nombre} contra="Rivales" />
           </div>
         )}
-        <p className="text-xs text-slate-400">Basado en {est.base.length} {est.base.length === 1 ? 'partido' : 'partidos'} con eventos registrados.</p>
+        <p className="text-xs text-slate-400">
+          Basado en {est.base.length} {est.base.length === 1 ? 'partido' : 'partidos'} con eventos registrados.
+        </p>
       </div>
     </Tarjeta>
   )
@@ -703,7 +779,14 @@ function TablaPatrones({ patrones }: { patrones: Est['patrones'] }) {
   return (
     <Tarjeta>
       <TituloSeccion>Patrones anotados en los partidos</TituloSeccion>
-      <Tabla columnas={['Patrón', { texto: 'Partidos', clase: 'text-right' }, { texto: 'Del equipo', clase: 'text-right' }, { texto: 'De los rivales', clase: 'text-right' }]}>
+      <Tabla
+        columnas={[
+          'Patrón',
+          { texto: 'Partidos', clase: 'text-right' },
+          { texto: 'Del equipo', clase: 'text-right' },
+          { texto: 'De los rivales', clase: 'text-right' },
+        ]}
+      >
         {patrones.map((p) => (
           <tr key={p.clave}>
             <Celda>

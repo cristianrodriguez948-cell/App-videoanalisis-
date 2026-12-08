@@ -91,3 +91,34 @@ describe('pelota parada por tipo (laterales y saques de arco)', () => {
     expect(porTramo(est.base, nac, 'saques_arco').favor).toEqual([0, 0, 2, 0, 0, 0])
   })
 })
+
+describe('patrones habituales', () => {
+  it('sugiere los patrones de otros partidos, con el mismo color, y los agrega de una vez', async () => {
+    const t = await repo.crearTemporada({ nombre: '2026', anio: 2026 })
+    const nac = await repo.crearEquipo({ nombre: 'Nacional' })
+    const pen = await repo.crearEquipo({ nombre: 'Peñarol' })
+    const c = await repo.crearCampeonato({ temporada_id: t, nombre: 'Clausura', tipo: 'liga', equipo_ids: [nac, pen] })
+    const nuevo = (fecha: string) => pa.crearPartido({ campeonato_id: c, fecha, equipo_local_id: nac, equipo_visitante_id: pen })
+    const p1 = await nuevo('2026-09-01')
+    const p2 = await nuevo('2026-09-08')
+    const p3 = await nuevo('2026-09-15')
+    await pa.agregarPatron(p1, 'Presión alta')
+    await pa.agregarPatron(p1, 'Pérdida en salida')
+    await pa.agregarPatron(p2, 'Pérdida en salida')
+    const colorPerdida = (await pa.obtenerPartido(p1))!.patrones.find((x) => x.nombre === 'Pérdida en salida')!.color
+
+    const hab = pa.patronesHabituales(p3)
+    expect(hab.map((h) => [h.nombre, h.partidos])).toEqual([
+      ['Pérdida en salida', 2],
+      ['Presión alta', 1],
+    ])
+    // En p2 ya está «Pérdida en salida»: solo sugiere el otro
+    expect(pa.patronesHabituales(p2).map((h) => h.nombre)).toEqual(['Presión alta'])
+
+    await pa.agregarPatrones(p3, hab.map((h) => h.nombre))
+    const p = (await pa.obtenerPartido(p3))!
+    expect(p.patrones.map((x) => x.nombre)).toEqual(['Pérdida en salida', 'Presión alta'])
+    expect(p.patrones[0].color).toBe(colorPerdida)
+    expect(pa.patronesHabituales(p3)).toEqual([])
+  })
+})

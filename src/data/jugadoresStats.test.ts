@@ -65,6 +65,19 @@ describe('estadísticas por jugador', () => {
     const r = await partidosDeJugador(rival)
     expect(r[0].stats.goles_en_contra).toBe(1)
 
+    // Solo el segundo tiempo: diez jugó 15' (45-60), sup1 30', nueve 35' (45-80); el gol fue en el 1T
+    const t2 = await estadisticasEquipo(nac, { ...FILTRO_VACIO, tiempo: '2T' })
+    const de2 = (id: string) => t2.jugadores.find((j) => j.jugador_id === id)!
+    expect(de2(diez).minutos).toBe(15)
+    expect(de2(sup1).minutos).toBe(30)
+    expect(de2(nueve)).toMatchObject({ minutos: 35, goles: 0, rojas: 1 })
+    expect(t2.favor.goles).toBe(1) // solo el gol en contra del 2T
+    expect(t2.totales.gf).toBe(2) // el resultado no cambia
+    const t1 = await estadisticasEquipo(nac, { ...FILTRO_VACIO, tiempo: '1T' })
+    expect(t1.favor).toMatchObject({ goles: 1, remates: 1, rojas: 0 })
+    expect(t1.jugadores.find((j) => j.jugador_id === sup1)).toBeUndefined()
+    expect(t1.jugadores.find((j) => j.jugador_id === nueve)!.minutos).toBe(45)
+
     expect(cada90(1, 45)).toBeNull()
     expect(cada90(2, 180)).toBe(1)
   })

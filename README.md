@@ -13,7 +13,7 @@ Aplicación web para registrar acontecimientos de partidos de fútbol y generar 
 | 1 | Temporadas, campeonatos, equipos, jugadores, plantillas, técnicos, orígenes, copia de seguridad | ✅ |
 | 2 | Partidos, alineaciones, registro de eventos | ✅ |
 | 3 | Goles en cancha (jugada dibujada, 18 zonas) | ✅ |
-| 4 | Estadísticas | En parte: equipo y campeonato con filtros. Falta: jugador, minutos jugados, comparar equipos, filtro 1T/2T |
+| 4 | Estadísticas y patrones: equipo, campeonato, jugador (minutos), comparar equipos, filtro 1T/2T, patrones habituales, etiquetado en vivo | ✅ |
 | 5 | Informes PDF | Pendiente |
 
 ## Desarrollo
